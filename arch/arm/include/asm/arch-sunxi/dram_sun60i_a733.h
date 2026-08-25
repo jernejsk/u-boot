@@ -20,8 +20,11 @@
 #define DRAM_CCU_CFG			(DRAM_CCU_BASE + 0x010)
 #define DRAM_CCU_CFG_ONE_CHANNEL	0x2208
 #define DRAM_CCU_CFG_TWO_CHANNELS	0x2728
-#define DRAM_CCU_CFG_RESET_PHY		BIT(2)
-#define DRAM_CCU_CFG_RESET_PHY_2CH	(BIT(4) | BIT(2))
+#define DRAM_CCU_CFG_PREPARE		0x100
+#define DRAM_CCU_CFG_PREPARE2		0x2600
+#define DRAM_CCU_CFG_CHANNELS_MASK	0xffffc0c0
+#define DRAM_CCU_CFG_CORE_RESET		BIT(2)
+#define DRAM_CCU_CFG_CORE_RESET_2CH	(BIT(4) | BIT(2))
 #define DRAM_CCU_CFG_RESET_CTL		BIT(1)
 #define DRAM_CCU_CFG_RESET_RELEASE	(BIT(1) | BIT(0))
 #define DRAM_CCU_TYPE			(DRAM_CCU_BASE + 0x014)
@@ -37,6 +40,45 @@
 /* The one bit the SoC's own clock controller holds over the DRAM. */
 #define CCU_DRAM_GATE			((uintptr_t)0x07010250)
 #define CCU_DRAM_GATE_ENABLE		BIT(0)
+
+/*
+ * The DRAM controller comes out of reset held and unclocked, so the main
+ * clock controller has to let it go before any of its registers answer.
+ */
+/*
+ * The DRAM subsystem hangs off its own PLL and a handful of fabric gates,
+ * none of which the boot ROM leaves on.
+ */
+#define CCU_DRAM_AUX0			((uintptr_t)0x02002580)
+#define CCU_DRAM_AUX0_VALUE		0xcb000000
+#define CCU_DRAM_AUX1			((uintptr_t)0x02002584)
+#define CCU_DRAM_AUX1_GATE		BIT(0)
+#define CCU_DRAM_AUX1_RESET		BIT(16)
+#define CCU_DRAM_AUX2			((uintptr_t)0x02002588)
+#define CCU_DRAM_AUX2_PREPARE		0x08000000
+#define CCU_DRAM_AUX2_VALUE		0x89000000
+
+#define CCU_PLL_DDR			((uintptr_t)0x02002020)
+#define CCU_PLL_DDR_ENABLE		BIT(31)
+#define CCU_PLL_DDR_LDO_ENABLE		BIT(30)
+#define CCU_PLL_DDR_LOCK_ENABLE		BIT(29)
+#define CCU_PLL_DDR_LOCKED		BIT(28)
+#define CCU_PLL_DDR_OUTPUT_ENABLE	BIT(27)
+#define CCU_PLL_DDR_DIV_OUT(p)		(((p) - 1) << 20)
+#define CCU_PLL_DDR_N(n)		(((n) - 1) << 8)
+#define CCU_PLL_DDR_DIV_IN(m)		(((m) - 1) << 1)
+
+#define CCU_DRAM0_CLK			((uintptr_t)0x02002c00)
+#define CCU_DRAM0_CLK_ENABLE		BIT(31)
+#define CCU_DRAM0_CLK_UPDATE		BIT(27)
+#define CCU_DRAM0_CLK_SRC_DDRPLL	(0 << 24)
+#define CCU_DRAM0_CLK_DIV(m)		((m) - 1)
+#define CCU_DRAM0_CLK_DIV_DEFAULT	3
+#define CCU_DRAM0_CLK_PREPARE		0x08000000
+#define CCU_DRAM0_CLK_RUN		(BIT(31) | BIT(27))
+#define CCU_DRAM0_BGR			((uintptr_t)0x02002c0c)
+#define CCU_DRAM0_BGR_GATE		BIT(0)
+#define CCU_DRAM0_BGR_RESET		BIT(16)
 
 /*
  * Synopsys uMCTL2.  Each channel has a control block and four instances of
@@ -202,12 +244,28 @@
 #define PHY_DMEM_BASE			((uintptr_t)0x0a9b0000)
 #define PHY_DMEM_SIZE			0x10000
 #define PHY_DMEM_STATIC_TAIL		0x46a
+/*
+ * The command sequencer the training firmware drives the memory through,
+ * and the block beside it, both with a bank per frequency point.
+ */
+#define PHY_PSTATE_STRIDE		0x2000
 #define PHY_ACSM_BASE			((uintptr_t)0x0aa40000)
+#define PHY_ACSM(pstate)		(PHY_ACSM_BASE + \
+					 (pstate) * PHY_PSTATE_STRIDE)
+#define PHY_ACSM_MRW			0x730
+#define PHY_ACSM_MRW_OPCODE		0x8401
+#define PHY_ACSM_MRW_SECOND		0x8400
+#define PHY_SEQ_BASE			((uintptr_t)0x0aa20000)
+#define PHY_SEQ(pstate)			(PHY_SEQ_BASE + \
+					 (pstate) * PHY_PSTATE_STRIDE)
+#define PHY_SEQ_CTRL			0x1000
+/* The gap the memory needs before the sequencer may drive it again. */
+#define PHY_SEQ_SETTLE_NS		24
 #define PHY_ACSM_MR_COMMANDS		(PHY_ACSM_BASE + 0x1ad0)
 #define PHY_PPGC_BASE			((uintptr_t)0x0aa80000)
 
 /* A register in a block the vendor code otherwise never touches. */
-#define PHY_UNK_AA2_1FE			((uintptr_t)0x0aa211fe)
+#define PHY_UNK_AA2_1FE			0x11fe
 
 /*
  * APBONLY: the mailbox the training firmware talks through, and the switch
@@ -225,7 +283,14 @@
 #define PHY_DCT_WRITE_PROT_ACK		BIT(0)
 #define PHY_UCT_WRITE_ONLY_SHADOW	(PHY_APBONLY_BASE + 0x064)
 #define PHY_UCT_DAT_WRITE_ONLY_SHADOW	(PHY_APBONLY_BASE + 0x068)
+/*
+ * Starting the training firmware: hold the microcontroller in reset and
+ * stalled, let the reset go, then let it run.
+ */
 #define PHY_MICRO_RUN			(PHY_APBONLY_BASE + 0x132)
+#define PHY_MICRO_RUN_HELD		9
+#define PHY_MICRO_RUN_STALLED		1
+#define PHY_MICRO_RUN_GO		0
 
 /*
  * Where the training firmware looks for the board's description.  Offsets
@@ -243,7 +308,26 @@
  */
 #define MSG_HDT_CTRL			0x012
 #define MSG_HDT_CTRL_QUIET		0xff
+#define MSG_HDT_CTRL_VERBOSE		0xc8
 #define MSG_PHY_CFG			0x016
+/*
+ * Where the firmware finds the command sequences it drives the memory
+ * with, one block per frequency point.
+ */
+#define MSG_ACSM_START			0x00e
+#define MSG_ACSM_START_BASE		0x0058
+#define MSG_ACSM_END			0x0f0
+#define MSG_ACSM_END_BASE		0x0287
+#define MSG_ACSM_PSTATE_STRIDE		0x400
+#define MSG_UNK_010			0x010
+#define MSG_UNK_0ca			0x0ca
+#define MSG_UNK_0cc			0x0cc
+#define MSG_UNK_0ca_VALUE		0x6060
+#define MSG_TRAIN_2D			0x0ce
+#define MSG_UNK_0ea			0x0ea
+#define MSG_UNK_0ea_VALUE		0x0050
+#define MSG_UNK_100			0x100
+#define MSG_UNK_100_VALUE		0x0f01
 #define MSG_X16_PRESENT			0x01c
 #define MSG_CS_PRESENT			0x024
 #define MSG_MISC			0x040
@@ -263,6 +347,8 @@
  * these two end a frequency point.
  */
 #define PHY_TRAINING_COMPLETE		7
+/* A streaming message: an index, a count, and that many arguments. */
+#define PHY_TRAINING_STREAM		8
 #define PHY_TRAINING_FAILED		0xff
 
 /* The PHY trains one register table per frequency point. */

@@ -25,7 +25,6 @@
 extern const u8 a733_phy_imem[];
 extern const u8 a733_phy_imem_end[];
 
-
 /* PHY registers are 16 bit wide. */
 static void phy_write(uintptr_t reg, u16 val)
 {
@@ -90,6 +89,58 @@ static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch,
  * clock is set once, here: the frequency points differ in what the PHY is
  * told about them, not in what the SoC runs at.
  */
+/*
+ * None of the DRAM subsystem is clocked out of reset: the PLL it runs from
+ * is off, the controller is held in reset, and the PHY has no clock at all,
+ * which makes its registers hang the bus rather than answer.
+ */
+static void mctl_sys_prologue(const struct dram_para *para)
+{
+	unsigned int n = para->clk / 24;
+
+	clrsetbits_le32(CCU_DRAM_AUX2, BIT(31), CCU_DRAM_AUX2_PREPARE);
+	clrbits_le32(CCU_DRAM_AUX1, CCU_DRAM_AUX1_GATE);
+	clrbits_le32(CCU_DRAM_AUX1, CCU_DRAM_AUX1_RESET);
+
+	clrbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_RESET);
+	clrbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_GATE);
+	setbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_RESET);
+	setbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_GATE);
+
+	clrsetbits_le32(DRAM_CCU_CFG, 0x2600, DRAM_CCU_CFG_PREPARE);
+	udelay(1);
+	clrsetbits_le32(DRAM_CCU_CFG, 0x100, DRAM_CCU_CFG_PREPARE2);
+
+	/* The PLL may not be reprogrammed while anything runs from it. */
+	clrbits_le32(CCU_PLL_DDR, CCU_PLL_DDR_ENABLE);
+	clrsetbits_le32(CCU_DRAM0_CLK, BIT(31), CCU_DRAM0_CLK_PREPARE);
+	udelay(5);
+
+	clrsetbits_le32(CCU_PLL_DDR, ~0xff8f00fdU,
+			BIT(24) | CCU_PLL_DDR_N(n));
+	setbits_le32(CCU_PLL_DDR, CCU_PLL_DDR_ENABLE | CCU_PLL_DDR_LDO_ENABLE);
+	setbits_le32(CCU_PLL_DDR, CCU_PLL_DDR_LOCK_ENABLE);
+	udelay(20);
+	mctl_await_completion((u32 *)CCU_PLL_DDR, CCU_PLL_DDR_LOCKED,
+			      CCU_PLL_DDR_LOCKED);
+	setbits_le32(CCU_PLL_DDR, CCU_PLL_DDR_OUTPUT_ENABLE);
+
+	clrsetbits_le32(CCU_DRAM0_CLK, 0x1f,
+			CCU_DRAM0_CLK_DIV_DEFAULT | CCU_DRAM0_CLK_PREPARE);
+	clrsetbits_le32(CCU_DRAM0_CLK, 0x07000000, CCU_DRAM0_CLK_PREPARE);
+
+	setbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_RESET);
+	setbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_GATE);
+
+	clrsetbits_le32(CCU_DRAM_AUX2, 0x07000000, CCU_DRAM_AUX2_VALUE);
+	setbits_le32(CCU_DRAM_AUX1, CCU_DRAM_AUX1_RESET);
+	setbits_le32(CCU_DRAM_AUX1, CCU_DRAM_AUX1_GATE);
+	clrsetbits_le32(CCU_DRAM_AUX0, 0x07000000, CCU_DRAM_AUX0_VALUE);
+
+	setbits_le32(CCU_DRAM0_CLK, CCU_DRAM0_CLK_RUN);
+	udelay(5);
+}
+
 static bool mctl_sys_init(const struct dram_para *para,
 			  const struct dram_config *config)
 {
@@ -97,16 +148,21 @@ static bool mctl_sys_init(const struct dram_para *para,
 	unsigned int i;
 	u32 val;
 
+	mctl_sys_prologue(para);
+
+	clrbits_le32(DRAM_CCU_CFG, BIT(4) | BIT(2));
+	clrbits_le32(DRAM_CCU_CFG, BIT(5) | BIT(3));
+
 	val = channels == 2 ? DRAM_CCU_CFG_TWO_CHANNELS
 			    : DRAM_CCU_CFG_ONE_CHANNEL;
-	writel(val, DRAM_CCU_CFG);
+	clrsetbits_le32(DRAM_CCU_CFG, ~DRAM_CCU_CFG_CHANNELS_MASK, val);
 
 	val = 0;
 	if (channels == 2)
 		val |= DRAM_CCU_TYPE_TWO_CHANNELS;
 	if (para->type == SUNXI_DRAM_TYPE_LPDDR5)
 		val |= DRAM_CCU_TYPE_LPDDR5;
-	writel(val, DRAM_CCU_TYPE);
+	clrsetbits_le32(DRAM_CCU_TYPE, 3, val);
 
 	for (i = 0; i < DRAM_CCU_CLK_COUNT; i++) {
 		writel(DRAM_CCU_CLK_ENABLE, DRAM_CCU_CLK(i));
@@ -120,15 +176,17 @@ static bool mctl_sys_init(const struct dram_para *para,
 	return true;
 }
 
-/* Let the controller and the PHY out of reset, once both are programmed. */
-static void mctl_sys_release_reset(const struct dram_config *config)
+/*
+ * The controller cores are held after they are programmed, and only start
+ * once this lets them go.
+ */
+static void mctl_sys_release_reset(const struct dram_para *para)
 {
-	u32 val = config->bus_full_width ? DRAM_CCU_CFG_RESET_PHY_2CH
-					 : DRAM_CCU_CFG_RESET_PHY;
+	u32 val = mctl_channels(para) == 2 ? DRAM_CCU_CFG_CORE_RESET_2CH
+					   : DRAM_CCU_CFG_CORE_RESET;
 
-	setbits_le32(DRAM_CCU_CFG, val);
-	udelay(1);
-	setbits_le32(DRAM_CCU_CFG, DRAM_CCU_CFG_RESET_CTL);
+	clrsetbits_le32(DRAM_CCU_CFG, BIT(4), val);
+	clrsetbits_le32(DRAM_CCU_CFG, BIT(0), BIT(1));
 	udelay(1);
 	setbits_le32(DRAM_CCU_CFG, DRAM_CCU_CFG_RESET_RELEASE);
 	udelay(1);
@@ -144,17 +202,6 @@ static void mctl_rmw(unsigned int ch, u32 off, u32 keep, u32 set)
 	clrsetbits_le32(MCTL_BASE(ch) + off, ~keep, set);
 }
 
-/*
- * Some of what the controller is told only takes effect when it is asked
- * to, and it answers when it has done it.
- */
-static void mctl_trigger(unsigned int ch)
-{
-	mctl_write(ch, MCTL_TRIGGER, MCTL_TRIGGER_GO);
-
-	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_TRIGGER_DONE),
-			      MCTL_TRIGGER_DONE_FLAG, MCTL_TRIGGER_DONE_FLAG);
-}
 
 /*
  * The controller side of one channel: how it is wired, and the handover
@@ -196,13 +243,12 @@ static bool mctl_com_init_channel(const struct dram_para *para,
 	/* Quasi dynamic registers may only be written while this is low. */
 	mctl_rmw(ch, MCTL_QUASI_DYNAMIC_GATE, (u32)~MCTL_QUASI_DYNAMIC_OPEN, 0);
 
-	mctl_write(ch, MCTL_TRIGGER, 0);
-	mctl_rmw(ch, MCTL_OPERATION, 0xfffcffee, MCTL_OPERATION_WRITE_MR);
-	mctl_trigger(ch);
-
-	mctl_write(ch, MCTL_TRIGGER, 0);
-	mctl_rmw(ch, MCTL_OPERATION, 0xfffcfffe, MCTL_OPERATION_START);
-	mctl_trigger(ch);
+	/*
+	 * The controller is only configured here, never started: while the
+	 * PHY trains, its own sequencer drives the memory, and a controller
+	 * driving the same bus would fight it.  Starting it is what
+	 * mctl_post_train() does, once training is over.
+	 */
 
 	return true;
 }
@@ -572,7 +618,7 @@ static bool mctl_phy_static_config(const struct dram_para *para)
 	phy_write(PHY_PPGC_BASE + 0x1fe, 0xf000);
 
 	/* A lone write into a block nothing else here touches. */
-	phy_write(PHY_UNK_AA2_1FE, 0x000f);
+	phy_write(PHY_SEQ_BASE + PHY_UNK_AA2_1FE, 0x000f);
 
 	phy_write(PHY_APBONLY_BASE + 0x06c, 0x0000);
 
@@ -616,7 +662,7 @@ static u16 mctl_msg_dram_freq(const struct dram_para *para, unsigned int pstate)
 	u32 ratio = (para->tpr2 >> (pstate * 8)) & 0x1f;
 
 	if (ratio)
-		freq = freq * (ratio + 1) / PHY_PSTATE_COUNT;
+		freq = freq * PHY_PSTATE_COUNT / (ratio + 1);
 
 	return max_t(u32, freq, 0x640);
 }
@@ -635,8 +681,8 @@ static void msg_write_mr(u32 off, u32 value)
 {
 	u16 both = (value & 0xff) | ((value & 0xff) << 8);
 
-	phy_write(PHY_DMEM_BASE + off, both);
-	phy_write(PHY_DMEM_BASE + off + 2, both);
+	msg_write(off, both);
+	msg_write(off + 2, both);
 }
 
 /*
@@ -674,6 +720,18 @@ static void mctl_msg_write_mode_registers(const struct dram_para *para)
  * rebuilt for every frequency point, because the point's own rate and the
  * command sequence it should run are part of it.
  */
+/*
+ * Every point but the first is trained twice, once against the eye the
+ * firmware measures itself, if the board asks for it.
+ */
+static u16 mctl_msg_train_2d(const struct dram_para *para, unsigned int pstate)
+{
+	if (!pstate || !(para->tpr10 & BIT(29)))
+		return 0;
+
+	return para->tpr13 & TPR13_TRAIN_ALL_PSTATES ? 1 : 0;
+}
+
 static bool mctl_phy_write_message_block(const struct dram_para *para,
 					 const struct dram_config *config,
 					 unsigned int pstate)
@@ -694,10 +752,21 @@ static bool mctl_phy_write_message_block(const struct dram_para *para,
 
 	msg_write(MSG_SEQUENCE_CTRL, mctl_msg_sequence_ctrl(para, pstate));
 	msg_write(MSG_DRAM_FREQ, mctl_msg_dram_freq(para, pstate));
+
 	msg_write(MSG_PLL_BYPASS, 4);
 	msg_write(MSG_DRAM_TYPE, 4);
-	msg_write(MSG_HDT_CTRL, MSG_HDT_CTRL_QUIET);
+	msg_write(MSG_HDT_CTRL, MSG_HDT_CTRL_VERBOSE);
 	msg_write(MSG_PHY_CFG, 2);
+	msg_write(MSG_UNK_010, (para->tpr10 >> 16) & 0x1fff);
+	msg_write(MSG_ACSM_START,
+		  MSG_ACSM_START_BASE + pstate * MSG_ACSM_PSTATE_STRIDE);
+	msg_write(MSG_ACSM_END,
+		  MSG_ACSM_END_BASE + pstate * MSG_ACSM_PSTATE_STRIDE);
+	msg_write(MSG_UNK_0ca, MSG_UNK_0ca_VALUE);
+	msg_write(MSG_UNK_0cc, MSG_UNK_0ca_VALUE);
+	msg_write(MSG_TRAIN_2D, mctl_msg_train_2d(para, pstate));
+	msg_write(MSG_UNK_0ea, MSG_UNK_0ea_VALUE);
+	msg_write(MSG_UNK_100, MSG_UNK_100_VALUE);
 	msg_write(MSG_X16_PRESENT, para->tpr10 & BIT(31) ? 0xf : 0);
 	msg_write(MSG_CS_PRESENT, mctl_msg_cs_present(para));
 	msg_write(MSG_MISC, para->tpr13 & BIT(6) ? 0x1000 : 0);
@@ -730,8 +799,12 @@ static bool mctl_phy_get_mail(u32 *mail)
 		if (timer_get_us() > tmo)
 			return false;
 
-	*mail = phy_read(PHY_UCT_WRITE_ONLY_SHADOW) |
-		(phy_read(PHY_UCT_DAT_WRITE_ONLY_SHADOW) << 16);
+	/*
+	 * The mail itself is the low half; the other register carries what
+	 * the firmware is streaming alongside it, which is only of interest
+	 * while debugging.
+	 */
+	*mail = phy_read(PHY_UCT_WRITE_ONLY_SHADOW);
 
 	phy_write(PHY_DCT_WRITE_PROT, 0);
 
@@ -759,6 +832,10 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 
 	mctl_phy_sram_owner(true);
 
+	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_HELD);
+	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_STALLED);
+	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_GO);
+
 	while (timer_get_us() < tmo) {
 		if (!mctl_phy_get_mail(&mail)) {
 			debug("DRAM: pstate %u training did not answer\n",
@@ -769,12 +846,25 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 		if (mail == PHY_TRAINING_COMPLETE)
 			return true;
 
+		if (mail == PHY_TRAINING_STREAM) {
+			u32 index, count, arg;
+
+			if (!mctl_phy_get_mail(&index) ||
+			    !mctl_phy_get_mail(&count))
+				return false;
+
+			while (count--)
+				if (!mctl_phy_get_mail(&arg))
+					return false;
+
+			continue;
+		}
+
 		if (mail == PHY_TRAINING_FAILED) {
 			debug("DRAM: pstate %u training failed\n", pstate);
 			return false;
 		}
 
-		debug("DRAM: pstate %u training says 0x%x\n", pstate, mail);
 	}
 
 	debug("DRAM: pstate %u training never finished\n", pstate);
@@ -782,11 +872,66 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 	return false;
 }
 
+/*
+ * The command sequencer has a bank per frequency point, holding the mode
+ * register write the training firmware issues to the memory.  Left at zero
+ * the firmware cannot drive the memory at all and every lane fails its
+ * first check, whatever the frequency.
+ */
+static void mctl_phy_config_pstate(const struct dram_para *para,
+				   unsigned int pstate)
+{
+	unsigned int freq = mctl_msg_dram_freq(para, pstate) / 2;
+	uintptr_t acsm = PHY_ACSM(pstate) + PHY_ACSM_MRW;
+	uintptr_t seq = PHY_SEQ(pstate) + PHY_SEQ_CTRL;
+	u16 settle = mctl_ns_to_clk(PHY_SEQ_SETTLE_NS, freq);
+
+	phy_write(PHY_MASTER_BASE + 0x004, 0x0002);
+	phy_write(PHY_MASTER_BASE + 0x098, 0x6823);
+	phy_write(PHY_MASTER_BASE + 0x09a, 0x0000);
+
+	phy_write(acsm + 0x00, 0x0000);
+	phy_write(acsm + 0x02, 0x0000);
+	phy_write(acsm + 0x04, PHY_ACSM_MRW_OPCODE);
+	phy_write(acsm + 0x06, 0x000c);
+	phy_write(acsm + 0x08, 0x0002);
+	phy_write(acsm + 0x0a, 0x0000);
+	phy_write(acsm + 0x0c, 0x0001);
+	phy_write(acsm + 0x0e, 0x0009);
+	phy_write(acsm + 0x10, 0x0002);
+	phy_write(acsm + 0x12, 0x0000);
+	phy_write(acsm + 0x14, 0x0000);
+	phy_write(acsm + 0x16, 0x0009);
+	phy_write(acsm + 0x18, 0x0000);
+	phy_write(acsm + 0x1a, settle);
+	phy_write(acsm + 0x1c, PHY_ACSM_MRW_SECOND);
+	phy_write(acsm + 0x1e, 0x0014);
+
+	phy_write(seq + 0x00, 0x0000);
+	phy_write(seq + 0x02, settle);
+	phy_write(seq + 0x04, 0x0001);
+	phy_write(seq + 0x06, 0x0004);
+	phy_write(seq + 0x08, 0x0082);
+	phy_write(seq + 0x0a, 0x0001);
+	phy_write(seq + 0x10, 0x4b01);
+	phy_write(seq + 0x12, 0x6800);
+	phy_write(seq + 0x14, 0x1300);
+	phy_write(seq + 0x16, 0x000f);
+	phy_write(seq + 0x18, 0x000f);
+	phy_write(seq + 0x1c, 0x0003);
+	phy_write(seq + 0x1e, 0x0003);
+	phy_write(seq + 0x24, 0xff00);
+	phy_write(seq + 0x26, 0x8f01);
+
+}
+
 /* Everything one frequency point needs, from its tables to its training. */
 static bool mctl_train_pstate(const struct dram_para *para,
 			      const struct dram_config *config,
 			      unsigned int pstate)
 {
+	mctl_phy_config_pstate(para, pstate);
+
 	if (!mctl_phy_write_message_block(para, config, pstate))
 		return false;
 
@@ -818,9 +963,14 @@ static void mctl_exit_training(unsigned int ch)
 	mctl_write(ch, MCTL_TRIGGER, 0);
 	mctl_rmw(ch, MCTL_OPERATION, 0xffffffff, MCTL_OPERATION_EXIT_TRAINING);
 	mctl_rmw(ch, MCTL_OPERATION, 0xffffffff, MCTL_OPERATION_UNK_5);
+	debug("trigger ch%u: c80=%08x c84=%08x 510=%08x\n", ch,
+	      readl(MCTL_BASE(ch) + MCTL_TRIGGER),
+	      readl(MCTL_BASE(ch) + MCTL_TRIGGER_DONE),
+	      readl(MCTL_BASE(ch) + MCTL_OPERATION));
 	mctl_write(ch, MCTL_TRIGGER, MCTL_TRIGGER_GO);
 	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_TRIGGER_DONE),
 			      MCTL_TRIGGER_DONE_FLAG, MCTL_TRIGGER_DONE_FLAG);
+	debug("trigger ch%u done\n", ch);
 	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_OPERATION_DONE),
 			      MCTL_OPERATION_DONE_FLAG,
 			      MCTL_OPERATION_DONE_FLAG);
@@ -891,14 +1041,16 @@ bool mctl_core_init(const struct dram_para *para,
 
 	if (!mctl_sys_init(para, config))
 		return false;
+
 	if (!mctl_com_init(para, config))
 		return false;
 
-	/* Nothing may touch a PHY register while the PHY is held in reset. */
-	mctl_sys_release_reset(config);
+	/* The controller cores only start once this lets them go. */
+	mctl_sys_release_reset(para);
 
 	if (!mctl_phy_static_config(para))
 		return false;
+
 	if (!mctl_phy_load_firmware())
 		return false;
 
