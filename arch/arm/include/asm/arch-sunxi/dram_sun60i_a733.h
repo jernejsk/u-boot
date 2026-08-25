@@ -72,7 +72,8 @@
 
 /* Controller registers, by what they do rather than by their number. */
 #define MCTL_UNK_010			0x010
-#define MCTL_UNK_180			0x180
+#define MCTL_PORT_CTL			0x180
+#define MCTL_PORT_CTL_OPEN		0x11
 #define MCTL_UNK_18c			0x18c
 #define MCTL_UNK_208			0x208
 #define MCTL_UNK_220			0x220
@@ -91,6 +92,7 @@
 #define MCTL_UNK_500			0x500
 #define MCTL_UNK_508			0x508
 #define MCTL_OPERATION			0x510
+#define MCTL_OPERATION_RESUME		BIT(14)
 #define MCTL_UNK_518			0x518
 #define MCTL_QUASI_DYNAMIC_GATE		0xb84
 #define MCTL_QUASI_DYNAMIC_OPEN		BIT(0)
@@ -115,6 +117,36 @@
 #define MCTL_OPERATION_START		0x00010014
 
 /*
+ * The interconnect the rest of the SoC reaches memory through.  Its
+ * registers are not in the manual, so these are named for what they do.
+ */
+#define NSI_BASE			((uintptr_t)0x02020000)
+#define NSI_MASTER_PORT(n)		(NSI_BASE + 0x3a04 + (n) * 0x200)
+#define NSI_MASTER_PORT_COUNT		5
+#define NSI_MASTER_PORT_ALL		0xffffffff
+#define NSI_QOS_READ			(NSI_BASE + 0x4490)
+#define NSI_QOS_READ_VALUE		0x10102010
+#define NSI_QOS_WRITE			(NSI_BASE + 0x4694)
+#define NSI_QOS_WRITE_VALUE		0x08081008
+#define NSI_DRAM_PORT			(NSI_BASE + 0x4818)
+#define NSI_DRAM_PORT_OPEN		0x8002
+#define NSI_DRAM_PORT_MASK		(NSI_BASE + 0x481c)
+#define NSI_DRAM_PORT_MASK_ALL		0xffffffff
+#define NSI_DRAM_PORT_MODE		(NSI_BASE + 0x4838)
+#define NSI_DRAM_PORT_MODE_TWO_CH	2
+#define NSI_SINGLE_CHANNEL_PORT		(NSI_BASE + 0x44a8)
+#define NSI_SINGLE_CHANNEL_PORT_HIGH	(NSI_BASE + 0x4528)
+
+/* Where the processor's own traffic enters the DRAM controller. */
+#define AXI2HIF_BASE			((uintptr_t)0x0a030000)
+#define AXI2HIF_ENABLE			(AXI2HIF_BASE + 0x008)
+#define AXI2HIF_ENABLE_BOTH		3
+#define AXI2HIF_PORT			(AXI2HIF_BASE + 0x018)
+#define AXI2HIF_PORT_OPEN		0x8002
+#define AXI2HIF_PORT_MASK		(AXI2HIF_BASE + 0x068)
+#define AXI2HIF_PORT_MASK_ALL		0xffffffff
+
+/*
  * The PHY's registers are numbered the way Synopsys numbers them, and each
  * 16 bit register occupies two bytes of address space.
  */
@@ -126,9 +158,30 @@
 #define PHY_DBYTE_STRIDE		0x2000
 #define PHY_DBYTE(lane)			(PHY_DBYTE_BASE + (lane) * PHY_DBYTE_STRIDE)
 #define PHY_DBYTE_COUNT			4
+#define PHY_DBYTE_DRIVE			0x146
+#define PHY_DBYTE_DRIVE_EVEN		0x0b3f
+#define PHY_DBYTE_DRIVE_ODD		0x0b33
+#define PHY_DBYTE_UNK_126		0x126
+
 #define PHY_MASTER_BASE			((uintptr_t)0x0a940000)
-#define PHY_MSGBLOCK_BASE		((uintptr_t)0x0a960120)
+#define PHY_MASTER_PLL			0x094
+#define PHY_MASTER_DFI_CLK		0x096
+#define PHY_MASTER_CHANNELS		0x0a2
+#define PHY_MASTER_CHANNELS_TWO		3
+#define PHY_MASTER_CHANNELS_ONE		1
+
+/*
+ * The block holding the message block the firmware reads, and the reference
+ * voltage each half of the interface samples against.
+ */
+#define PHY_MSGBLOCK_BLOCK_BASE		((uintptr_t)0x0a960000)
+#define PHY_MSGBLOCK_BASE		(PHY_MSGBLOCK_BLOCK_BASE + 0x120)
 #define PHY_MSGBLOCK_STRIDE		0x2000
+#define PHY_VREF_COUNT			2
+#define PHY_VREF_DQ0			0x158
+#define PHY_VREF_DQ1			0x15a
+#define PHY_VREF_CA			0x15c
+#define PHY_VREF_LPDDR5			0x0080
 #define PHY_IMEM_BASE			((uintptr_t)0x0a9a0000)
 #define PHY_IMEM_SIZE			0x10000
 /* The message block sits in the PHY's data memory, right after the code. */
@@ -138,6 +191,9 @@
 #define PHY_ACSM_BASE			((uintptr_t)0x0aa40000)
 #define PHY_ACSM_MR_COMMANDS		(PHY_ACSM_BASE + 0x1ad0)
 #define PHY_PPGC_BASE			((uintptr_t)0x0aa80000)
+
+/* A register in a block the vendor code otherwise never touches. */
+#define PHY_UNK_AA2_1FE			((uintptr_t)0x0aa211fe)
 
 /*
  * APBONLY: the mailbox the training firmware talks through, and the switch

@@ -179,7 +179,7 @@ static bool mctl_com_init_channel(const struct dram_para *para,
 
 	mctl_rmw(ch, MCTL_UNK_010, 0xfffffeff, 0x00000001);
 	mctl_rmw(ch, MCTL_UNK_18c, 0xffffffc0, 0);
-	mctl_rmw(ch, MCTL_UNK_180, 0xffffff00, 0x00000800);
+	mctl_rmw(ch, MCTL_PORT_CTL, 0xffffff00, 0x00000800);
 	mctl_rmw(ch, MCTL_UNK_508, 0xffff7fff, 0xc0000000);
 	mctl_rmw(ch, MCTL_UNK_280, 0xdfffffff, 0x80000000);
 	mctl_rmw(ch, MCTL_UNK_288, 0xffffffff, 0x00000001);
@@ -194,7 +194,7 @@ static bool mctl_com_init_channel(const struct dram_para *para,
 		return false;
 
 	/* Quasi dynamic registers may only be written while this is low. */
-	mctl_rmw(ch, MCTL_QUASI_DYNAMIC_GATE, ~MCTL_QUASI_DYNAMIC_OPEN, 0);
+	mctl_rmw(ch, MCTL_QUASI_DYNAMIC_GATE, (u32)~MCTL_QUASI_DYNAMIC_OPEN, 0);
 
 	mctl_write(ch, MCTL_TRIGGER, 0);
 	mctl_rmw(ch, MCTL_OPERATION, 0xfffcffee, MCTL_OPERATION_WRITE_MR);
@@ -358,7 +358,7 @@ static void mctl_ddrc_bank_init(const struct dram_para *para, unsigned int ch,
 	ddrc_write(ch, n, 0x078, 0x00556262);
 	ddrc_write(ch, n, 0x080, 0);
 
-	ddrc_rmw(ch, n, 0xd00, ~BIT(0), BIT(0));
+	ddrc_rmw(ch, n, 0xd00, (u32)~BIT(0), BIT(0));
 	ddrc_rmw(ch, n, 0xd04, 0xffff0000, t.t_ac | t.t_78 << 8);
 	ddrc_rmw(ch, n, 0xd08, 0xffff0000, t.t_11c | t.t_74 << 8);
 	ddrc_write(ch, n, 0xd0c, 0x00400005);
@@ -478,35 +478,105 @@ static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch,
 }
 
 /*
- * The PHY is preloaded with constants that depend on how fast the memory
- * runs, and the vendor picks them from a table with a row per rate band.
- * These are the boundaries between those bands.
+ * The PHY's clock comes from a table with a row per rate band, holding the
+ * pair of values its phase locked loop and its interface clock want.
  */
-static const u16 phy_rate_bands[] = {
-	425, 522, 626, 849, 1043, 1250, 1697, 2245
+struct phy_clk_band {
+	u16	up_to;
+	u16	pll;
+	u16	dfi_clk;
 };
 
-static unsigned int mctl_phy_rate_band(const struct dram_para *para)
+static const struct phy_clk_band phy_clk_bands[] = {
+	{  425, 0x502, 0x123e }, {  522, 0x402, 0x123e },
+	{  626, 0x302, 0x123e }, {  849, 0x502, 0x123e },
+	{ 1043, 0x402, 0x123e }, { 1251, 0x302, 0x123e },
+	{ 1697, 0x502, 0x123e }, { 2085, 0x402, 0x123e },
+	{ 2501, 0x302, 0x123e }, { 2701, 0x701, 0x1c3e },
+	{    0, 0x601, 0x1c3e },
+};
+
+static const struct phy_clk_band *mctl_phy_clk_band(const struct dram_para *para)
 {
 	unsigned int i;
 
-	for (i = 0; i < ARRAY_SIZE(phy_rate_bands); i++)
-		if (para->clk <= phy_rate_bands[i])
-			return i;
+	for (i = 0; i < ARRAY_SIZE(phy_clk_bands) - 1; i++)
+		if (para->clk < phy_clk_bands[i].up_to)
+			return &phy_clk_bands[i];
 
-	return ARRAY_SIZE(phy_rate_bands);
+	return &phy_clk_bands[ARRAY_SIZE(phy_clk_bands) - 1];
 }
 
 /*
- * The PHY's own registers, spread over its blocks, for the band the board
- * runs in.  The constants that go in them are not here yet.
+ * What the PHY wants set before its firmware runs: how fast it is clocked,
+ * how hard its lanes drive, what they sample against, and the pattern the
+ * training drives across the bus.
  */
 static bool mctl_phy_static_config(const struct dram_para *para)
 {
-	debug("DRAM: no PHY constants for rate band %u yet\n",
-	      mctl_phy_rate_band(para));
+	const struct phy_clk_band *band = mctl_phy_clk_band(para);
+	bool all_pstates = para->tpr13 & TPR13_TRAIN_ALL_PSTATES;
+	unsigned int i;
 
-	return false;
+	if (para->type != SUNXI_DRAM_TYPE_LPDDR5) {
+		debug("DRAM: no PHY settings for type %u\n", para->type);
+		return false;
+	}
+
+	phy_write(PHY_MASTER_BASE + PHY_MASTER_PLL, band->pll);
+	phy_write(PHY_MASTER_BASE + PHY_MASTER_DFI_CLK, band->dfi_clk);
+	phy_write(PHY_MASTER_BASE + PHY_MASTER_CHANNELS,
+		  para->tpr13 & TPR13_TWO_CHANNELS ? PHY_MASTER_CHANNELS_TWO
+						   : PHY_MASTER_CHANNELS_ONE);
+	phy_write(PHY_MASTER_BASE + 0x0c0, 0x0002);
+	phy_write(PHY_MASTER_BASE + 0x110, 0x0101);
+	phy_write(PHY_MASTER_BASE + 0x14a, 0x0001);
+	phy_write(PHY_MASTER_BASE + 0x17a, 0x00ff);
+	phy_write(PHY_MASTER_BASE + 0x600, 0x0808);
+	phy_write(PHY_MASTER_BASE + 0x602, 0x0003);
+	phy_write(PHY_MASTER_BASE + 0x604, 0x0026);
+	phy_write(PHY_MASTER_BASE + 0x606, 0x0009);
+	phy_write(PHY_MASTER_BASE + 0x616, 0x0000);
+	phy_write(PHY_MASTER_BASE + 0x650, 0x0000);
+
+	for (i = 0; i < PHY_VREF_COUNT; i++) {
+		uintptr_t base = PHY_MSGBLOCK_BLOCK_BASE + i * PHY_MSGBLOCK_STRIDE;
+
+		phy_write(base + PHY_VREF_DQ0, PHY_VREF_LPDDR5);
+		phy_write(base + PHY_VREF_DQ1, PHY_VREF_LPDDR5);
+		phy_write(base + PHY_VREF_CA, PHY_VREF_LPDDR5);
+	}
+
+	for (i = 0; i < PHY_DBYTE_COUNT; i++) {
+		phy_write(PHY_DBYTE(i) + PHY_DBYTE_DRIVE,
+			  i & 1 ? PHY_DBYTE_DRIVE_ODD : PHY_DBYTE_DRIVE_EVEN);
+		phy_write(PHY_DBYTE(i) + PHY_DBYTE_UNK_126, 0x0000);
+	}
+
+	/* The pattern the training drives, and the gaps between its bursts. */
+	phy_write(PHY_PPGC_BASE + 0x10c, 0x0000);
+	phy_write(PHY_PPGC_BASE + 0x242, all_pstates ? 0x0002 : 0x0000);
+	phy_write(PHY_PPGC_BASE + 0x1e2, 0x6000);
+	phy_write(PHY_PPGC_BASE + 0x1e4, 0x00a9);
+	phy_write(PHY_PPGC_BASE + 0x1e6, 0x8000);
+	phy_write(PHY_PPGC_BASE + 0x1e8, all_pstates ? 0x5555 : 0x0005);
+	phy_write(PHY_PPGC_BASE + 0x1ea, 0x4000);
+	phy_write(PHY_PPGC_BASE + 0x1ec, all_pstates ? 0x2222 : 0x0002);
+	phy_write(PHY_PPGC_BASE + 0x1ee, 0xf000);
+	phy_write(PHY_PPGC_BASE + 0x1f2, 0x6000);
+	phy_write(PHY_PPGC_BASE + 0x1f4, 0x00a9);
+	phy_write(PHY_PPGC_BASE + 0x1f6, 0x8000);
+	phy_write(PHY_PPGC_BASE + 0x1f8, 0x0000);
+	phy_write(PHY_PPGC_BASE + 0x1fa, 0x4000);
+	phy_write(PHY_PPGC_BASE + 0x1fc, 0x0000);
+	phy_write(PHY_PPGC_BASE + 0x1fe, 0xf000);
+
+	/* A lone write into a block nothing else here touches. */
+	phy_write(PHY_UNK_AA2_1FE, 0x000f);
+
+	phy_write(PHY_APBONLY_BASE + 0x06c, 0x0000);
+
+	return true;
 }
 
 /* The part of the message block that is the same on every board. */
@@ -712,16 +782,6 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 	return false;
 }
 
-/*
- * What the firmware worked out has to be handed back to the controller
- * before the DRAM can be used.
- */
-static bool mctl_phy_post_train(const struct dram_para *para,
-				unsigned int pstate)
-{
-	return false;
-}
-
 /* Everything one frequency point needs, from its tables to its training. */
 static bool mctl_train_pstate(const struct dram_para *para,
 			      const struct dram_config *config,
@@ -729,10 +789,61 @@ static bool mctl_train_pstate(const struct dram_para *para,
 {
 	if (!mctl_phy_write_message_block(para, config, pstate))
 		return false;
-	if (!mctl_phy_train_pstate(pstate))
-		return false;
 
-	return mctl_phy_post_train(para, pstate);
+	/*
+	 * The firmware leaves the delays it found in the PHY, so the point it
+	 * just trained is ready to run.  Reading them back into a per point
+	 * shadow is only needed to switch between points later, which this
+	 * driver does not do.
+	 */
+	return mctl_phy_train_pstate(pstate);
+}
+
+/*
+ * Put the controller back into normal operation now that the firmware is
+ * done holding it, and open the paths the rest of the SoC reaches memory
+ * through.
+ *
+ * The measured rank to rank skew the firmware also leaves behind could
+ * tighten the turnaround times the controller was programmed with.  Without
+ * that it keeps the conservative ones, which costs margin but works.
+ */
+static void mctl_post_train(const struct dram_para *para,
+			    const struct dram_config *config)
+{
+	bool two_channels = para->tpr13 & TPR13_TWO_CHANNELS;
+	unsigned int ch, n;
+
+	for (ch = 0; ch < (two_channels ? MCTL_CHANNEL_COUNT : 1); ch++) {
+		mctl_write(ch, MCTL_TRIGGER, 0);
+		mctl_write(ch, MCTL_UNK_208, 0);
+		mctl_rmw(ch, MCTL_OPERATION, 0xffffffff,
+			 MCTL_OPERATION_RESUME);
+		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_TRIGGER_DONE),
+				      MCTL_TRIGGER_DONE_FLAG, 0);
+	}
+
+	if (two_channels) {
+		writel(NSI_DRAM_PORT_OPEN, NSI_DRAM_PORT);
+		writel(NSI_DRAM_PORT_MASK_ALL, NSI_DRAM_PORT_MASK);
+		writel(AXI2HIF_PORT_OPEN, AXI2HIF_PORT);
+		writel(AXI2HIF_PORT_MASK_ALL, AXI2HIF_PORT_MASK);
+		writel(NSI_DRAM_PORT_MODE_TWO_CH, NSI_DRAM_PORT_MODE);
+
+		for (n = 0; n < NSI_MASTER_PORT_COUNT; n++)
+			writel(NSI_MASTER_PORT_ALL, NSI_MASTER_PORT(n));
+
+		writel(NSI_QOS_READ_VALUE, NSI_QOS_READ);
+		writel(NSI_QOS_WRITE_VALUE, NSI_QOS_WRITE);
+	} else {
+		writel(1, NSI_SINGLE_CHANNEL_PORT);
+		writel(1, NSI_SINGLE_CHANNEL_PORT_HIGH);
+	}
+
+	writel(AXI2HIF_ENABLE_BOTH, AXI2HIF_ENABLE);
+
+	for (ch = 0; ch < (two_channels ? MCTL_CHANNEL_COUNT : 1); ch++)
+		mctl_rmw(ch, MCTL_PORT_CTL, 0xffffffff, MCTL_PORT_CTL_OPEN);
 }
 
 bool mctl_core_init(const struct dram_para *para,
@@ -754,12 +865,17 @@ bool mctl_core_init(const struct dram_para *para,
 	if (!mctl_phy_load_firmware())
 		return false;
 
-	if (!(para->tpr13 & TPR13_TRAIN_ALL_PSTATES))
-		return mctl_train_pstate(para, config, 0);
-
-	for (i = 0; i < PHY_PSTATE_COUNT; i++)
-		if (!mctl_train_pstate(para, config, order[i]))
+	if (!(para->tpr13 & TPR13_TRAIN_ALL_PSTATES)) {
+		if (!mctl_train_pstate(para, config, 0))
 			return false;
+
+	} else {
+		for (i = 0; i < PHY_PSTATE_COUNT; i++)
+			if (!mctl_train_pstate(para, config, order[i]))
+				return false;
+	}
+
+	mctl_post_train(para, config);
 
 	return true;
 }
