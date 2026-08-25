@@ -1905,6 +1905,12 @@ bool mctl_core_init(const struct dram_para *para,
 	for (i = 0; i < mctl_channels(para); i++)
 		mctl_com_settle_channel(i);
 
+	/*
+	 * The memory only answers the training once the chip glue has
+	 * handed its pins over.
+	 */
+	clrbits_le32(SYS_CFG_DRAM_SEL, SYS_CFG_DRAM_SEL_HANDOVER);
+
 	if (!mctl_phy_static_config(para))
 		return false;
 
@@ -1990,8 +1996,6 @@ static unsigned long mctl_dram_size(const struct dram_para *para,
 
 unsigned long sunxi_dram_init(void)
 {
-	debug("syscfg 160=%08x 168=%08x\n", readl(SYS_CFG_DRAM_CTL),
-	      readl(SYS_CFG_DRAM_SEL));
 	/* What the memory needs from the rest of the chip. */
 	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
 
