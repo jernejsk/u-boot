@@ -24,6 +24,8 @@
 /* The training firmware, built into the SPL. */
 extern const u8 a733_phy_imem[];
 extern const u8 a733_phy_imem_end[];
+extern const u8 a733_dmem_extra[];
+extern const u8 a733_dmem_extra_end[];
 
 /* PHY registers are 16 bit wide. */
 static void phy_write(uintptr_t reg, u16 val)
@@ -782,7 +784,13 @@ static bool mctl_phy_write_message_block(const struct dram_para *para,
 			  a733_msgblock_tail[i] |
 			  (a733_msgblock_tail[i + 1] << 8));
 
-	for (i = PHY_DMEM_STATIC_TAIL + tail; i < PHY_DMEM_SIZE; i += 2)
+	/* The firmware's own data follows the message block. */
+	for (i = 0; i < (size_t)(a733_dmem_extra_end - a733_dmem_extra); i += 2)
+		msg_write(PHY_DMEM_STATIC_TAIL + tail + i,
+			  a733_dmem_extra[i] | (a733_dmem_extra[i + 1] << 8));
+
+	for (i = PHY_DMEM_STATIC_TAIL + tail +
+	     (a733_dmem_extra_end - a733_dmem_extra); i < PHY_DMEM_SIZE; i += 2)
 		msg_write(i, 0);
 
 	return true;
@@ -871,8 +879,7 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 			continue;
 		}
 
-		if (mail == PHY_TRAINING_FAILED) {
-			debug("DRAM: pstate %u training failed\n", pstate);
+		if (mail == PHY_TRAINING_FAILED) {			debug("DRAM: pstate %u training failed\n", pstate);
 			return false;
 		}
 

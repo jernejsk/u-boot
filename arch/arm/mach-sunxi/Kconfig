@@ -80,6 +80,13 @@ config SUNXI_DRAM_A733_PHY_FIRMWARE
 	  image here and it is included at build time.  The path may be
 	  absolute, or relative to the source or build directory.
 
+config SUNXI_DRAM_A733_DMEM_EXTRA
+	string "Path to the A733 PHY firmware data tail"
+	depends on DRAM_SUN60I_A733
+	help
+	  The training firmware's own data, which follows the message block
+	  in the PHY's data memory.
+
 config SUNXI_DRAM_A733_MSGBLOCK_TAIL
 	string "Path to the A733 PHY message block tail"
 	depends on DRAM_SUN60I_A733

@@ -21,3 +21,10 @@ a733_msgblock_tail:
 	.incbin CONFIG_SUNXI_DRAM_A733_MSGBLOCK_TAIL
 	.global a733_msgblock_tail_end
 a733_msgblock_tail_end:
+
+	.balign 4
+	.global a733_dmem_extra
+a733_dmem_extra:
+	.incbin CONFIG_SUNXI_DRAM_A733_DMEM_EXTRA
+	.global a733_dmem_extra_end
+a733_dmem_extra_end:
