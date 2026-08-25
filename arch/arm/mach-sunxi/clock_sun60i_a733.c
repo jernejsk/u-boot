@@ -15,8 +15,10 @@
 #include <asm/arch/prcm.h>
 
 /* One bus gating and reset register per UART, four bytes apart. */
-#define CCU_A733_UART_BGR(n)		(SUNXI_CCM_BASE + 0x0e00 + (n) * 4)
-#define CCU_A733_TWI_BGR(n)		(SUNXI_CCM_BASE + 0x0e80 + (n) * 4)
+#define CCU_A733_UART_BGR(n)		((uintptr_t)SUNXI_CCM_BASE + 0x0e00 + \
+					 (n) * 4)
+#define CCU_A733_TWI_BGR(n)		((uintptr_t)SUNXI_CCM_BASE + 0x0e80 + \
+					 (n) * 4)
 
 /* The gate is in bit 0 and the reset in bit 16, as on every sunxi SoC. */
 #define CCU_A733_BGR_GATE		BIT(0)
