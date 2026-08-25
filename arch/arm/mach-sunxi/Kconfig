@@ -77,7 +77,8 @@ config SUNXI_DRAM_A733_PHY_FIRMWARE
 	  The A733's DRAM PHY trains itself with firmware that runs on the
 	  PHY's own microcontroller, and that firmware has to be built into
 	  the SPL.  It is not distributed with U-Boot: give the path to an
-	  image here and it is included at build time.
+	  image here and it is included at build time.  The path may be
+	  absolute, or relative to the source or build directory.
 
 config SUNXI_DRAM_A733_MSGBLOCK_TAIL
 	string "Path to the A733 PHY message block tail"
@@ -115,6 +116,35 @@ config DRAM_SUNXI_PARA0
 	depends on DRAM_SUN50I_A133
 	help
 	  PARA0 value from vendor DRAM settings.
+
+config DRAM_SUNXI_MR1
+	hex "DRAM MR1 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  MR1 value from vendor DRAM settings.
+
+config DRAM_SUNXI_MR2
+	hex "DRAM MR2 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  MR2 value from vendor DRAM settings.
+
+config DRAM_SUNXI_MR16
+	hex "DRAM MR16 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  MR16 value from vendor DRAM settings.
+
+config DRAM_SUNXI_PARA2
+	hex "DRAM PARA2 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  PARA2 value from vendor DRAM settings.  It says how many ranks the
+	  board has and how wide they are.
 
 config DRAM_SUNXI_MR11
 	hex "DRAM MR11 parameter"
@@ -597,6 +627,16 @@ config MACH_SUN55I_A523
 	select SPL_LOAD_FIT if SPL
 	imply OF_UPSTREAM
 
+config MACH_SUN60I_A733
+	bool "sun60i (Allwinner A733)"
+	select ARM64
+	select SUNXI_GEN_NCAT2
+	select SUNXI_NEW_PINCTRL
+	select DRAM_SUN60I_A733
+	select FIT
+	select SPL_LOAD_FIT if SPL
+	imply OF_UPSTREAM
+
 endchoice
 
 # The sun8i SoCs share a lot, this helps to avoid a lot of "if A23 || A33"
@@ -791,6 +831,7 @@ config DRAM_ZQ
 	depends on !MACH_SUN50I_H616
 	depends on !MACH_SUN50I_A133
 	depends on !MACH_SUN55I_A523
+	depends on !MACH_SUN60I_A733
 	default 123 if MACH_SUN4I || MACH_SUN5I || MACH_SUN6I || \
 		       MACH_SUN8I_A23 || MACH_SUN8I_A33 || MACH_SUN8I_A83T
 	default 127 if MACH_SUN7I
@@ -912,6 +953,7 @@ config SYS_CONFIG_NAME
 	default "sun50i" if MACH_SUN50I
 	default "sun50i" if MACH_SUN50I_H6
 	default "sun50i" if MACH_SUN50I_H616
+	default "sun60i" if MACH_SUN60I_A733
 	default "sun50i" if MACH_SUN50I_A133
 	default "sun55i" if MACH_SUN55I_A523
 

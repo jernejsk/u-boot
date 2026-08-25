@@ -154,6 +154,7 @@
 #define MSG_MR_BASE			0x05a
 #define MSG_VREF_BASE			0x076
 #define MSG_MR_TAIL			0x07e
+#define MSG_MR22			0x096
 #define MSG_TRAIN_2D			0x0ce
 #define MSG_ACSM_POINTER		0x0f0
 #define MSG_RANK_COUNT			0x102
@@ -170,6 +171,10 @@
 
 /* The PHY trains one register table per frequency point. */
 #define PHY_PSTATE_COUNT		4
+
+/* PARA2 says how the memory is populated. */
+#define PARA2_DUAL_RANK			BIT(0)
+#define PARA2_BUS_FULL_WIDTH		BIT(12)
 
 /* What the board's own parameters ask for. */
 #define TPR13_TRAIN_ALL_PSTATES		BIT(2)
@@ -190,12 +195,19 @@ struct dram_para {
 	u32			dx_dri;
 	u32			ca_dri;
 	u32			odt_en;
+	u32			para2;
+	u32			mr1;
+	u32			mr2;
 	u32			mr3;
 	u32			mr11;
 	u32			mr12;
+	u32			mr13;
 	u32			mr14;
+	u32			mr16;
 	u32			mr17;
+	u32			mr22;
 	u32			tpr0;
+	u32			tpr1;
 	u32			tpr2;
 	u32			tpr3;
 	u32			tpr6;
