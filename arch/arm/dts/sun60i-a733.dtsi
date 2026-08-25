@@ -83,8 +83,8 @@
 			};
 
 			uart0_pb_pins: uart0-pb-pins {
-				pins = "PB0", "PB1";
-				allwinner,pinmux = <3>;
+				pins = "PB9", "PB10";
+				allwinner,pinmux = <2>;
 				function = "uart0";
 			};
 		};
