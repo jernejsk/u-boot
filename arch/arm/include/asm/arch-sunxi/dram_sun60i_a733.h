@@ -16,6 +16,10 @@
 #include <linux/types.h>
 
 /* Clock and reset of the whole DRAM subsystem. */
+/* The system side of the memory's supply of clocks. */
+#define SYS_DRAM_GATE			((uintptr_t)0x07010250)
+#define SYS_DRAM_GATE_ON		BIT(0)
+
 #define DRAM_CCU_BASE			((uintptr_t)0x0a020000)
 #define DRAM_CCU_CFG			(DRAM_CCU_BASE + 0x010)
 #define DRAM_CCU_CFG_ONE_CHANNEL	0x2208

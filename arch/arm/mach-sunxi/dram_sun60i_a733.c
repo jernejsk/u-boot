@@ -184,6 +184,11 @@ static bool mctl_sys_init(const struct dram_para *para,
 		writel(DRAM_CCU_CLK_LIMIT_VALUE, DRAM_CCU_CLK_LIMIT(i));
 	}
 
+	setbits_le32(SYS_DRAM_GATE, SYS_DRAM_GATE_ON);
+
+	/* Everything the memory runs on needs this long to settle. */
+	udelay(10000);
+
 	setbits_le32(CCU_DRAM_GATE, CCU_DRAM_GATE_ENABLE);
 	udelay(10);
 
