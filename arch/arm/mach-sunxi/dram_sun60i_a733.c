@@ -10,7 +10,6 @@
  * training through a mailbox.
  */
 
-#define DEBUG 1
 #include <init.h>
 #include <log.h>
 #include <time.h>
@@ -539,15 +538,17 @@ struct phy_clk_band {
 	u16	up_to;
 	u16	pll;
 	u16	dfi_clk;
+	u16	rate;
 };
 
 static const struct phy_clk_band phy_clk_bands[] = {
-	{  425, 0x502, 0x123e }, {  522, 0x402, 0x123e },
-	{  626, 0x302, 0x123e }, {  849, 0x502, 0x123e },
-	{ 1043, 0x402, 0x123e }, { 1251, 0x302, 0x123e },
-	{ 1697, 0x502, 0x123e }, { 2085, 0x402, 0x123e },
-	{ 2501, 0x302, 0x123e }, { 2701, 0x701, 0x1c3e },
-	{    0, 0x601, 0x1c3e },
+	{  358, 0x502, 0x123e, 0x6823 }, {  424, 0x502, 0x123e, 0x4823 },
+	{  521, 0x402, 0x123e, 0x2823 }, {  625, 0x302, 0x123e, 0x0827 },
+	{  716, 0x502, 0x123e, 0x6957 }, {  848, 0x502, 0x123e, 0x4957 },
+	{ 1042, 0x402, 0x123e, 0x2957 }, { 1250, 0x302, 0x123e, 0x095b },
+	{ 1430, 0x502, 0x123e, 0x6a8b }, { 1696, 0x502, 0x123e, 0x4a8b },
+	{ 2084, 0x402, 0x123e, 0x2a8b }, { 2500, 0x302, 0x123e, 0x0a8f },
+	{ 2700, 0x701, 0x1c3e, 0x4e8f }, {    0, 0x601, 0x1c3e, 0x2e8f },
 };
 
 static const struct phy_clk_band *mctl_phy_clk_band_for(unsigned int clk)
@@ -555,7 +556,7 @@ static const struct phy_clk_band *mctl_phy_clk_band_for(unsigned int clk)
 	unsigned int i;
 
 	for (i = 0; i < ARRAY_SIZE(phy_clk_bands) - 1; i++)
-		if (clk < phy_clk_bands[i].up_to)
+		if (clk <= phy_clk_bands[i].up_to)
 			return &phy_clk_bands[i];
 
 	return &phy_clk_bands[ARRAY_SIZE(phy_clk_bands) - 1];
@@ -1474,8 +1475,7 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 	phy_write(PHY_MASTER_BASE + PHY_MASTER_PLL, band->pll);
 	phy_write(PHY_MASTER_BASE + PHY_MASTER_DFI_CLK, band->dfi_clk);
 	phy_write(PHY_MASTER_BASE + 0x004, 0x0002);
-	phy_write(PHY_MASTER_BASE + 0x098,
-		  mctl_msg_dram_freq(para, pstate) - 5);
+	phy_write(PHY_MASTER_BASE + 0x098, band->rate);
 
 	/* How hard the command bus drives, and what the memory compares
 	 * against when it samples it. */
@@ -1696,26 +1696,6 @@ static bool mctl_train_pstate(const struct dram_para *para,
 
 	mctl_phy_load_dq_map();
 	mctl_phy_load_ca_map();
-	{
-		static const struct { const char *n; uintptr_t b; u32 c; } w[] = {
-			{ "MASTER", PHY_MASTER_BASE, 0x100 },
-			{ "APB", PHY_APBONLY_BASE, 0x080 },
-			{ "SEQ", PHY_SEQ_CTRL, 0x040 },
-			{ "ANIB0", PHY_DBYTE_BASE, 0x200 },
-			{ "DBYTE0", PHY_MSGBLOCK_BLOCK_BASE, 0x200 },
-		};
-		unsigned int t, o;
-
-		for (t = 0; t < ARRAY_SIZE(w); t++)
-			for (o = 0; o < w[t].c; o += 8)
-				debug("%s+%03x: %04x %04x %04x %04x\n",
-				      w[t].n, o,
-				      phy_read(w[t].b + o),
-				      phy_read(w[t].b + o + 2),
-				      phy_read(w[t].b + o + 4),
-				      phy_read(w[t].b + o + 6));
-	}
-
 	mctl_phy_sram_owner(true);
 
 	/*
