@@ -135,10 +135,10 @@ static void mctl_sys_prologue(const struct dram_para *para)
 	setbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_RESET);
 	setbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_GATE);
 
-	clrsetbits_le32(CCU_DRAM_AUX2, 0x07000000, CCU_DRAM_AUX2_VALUE);
+	clrsetbits_le32(CCU_DRAM_AUX2, 0x0f000000, CCU_DRAM_AUX2_VALUE);
 	setbits_le32(CCU_DRAM_AUX1, CCU_DRAM_AUX1_RESET);
 	setbits_le32(CCU_DRAM_AUX1, CCU_DRAM_AUX1_GATE);
-	clrsetbits_le32(CCU_DRAM_AUX0, 0x07000000, CCU_DRAM_AUX0_VALUE);
+	clrsetbits_le32(CCU_DRAM_AUX0, 0x0f00001f, CCU_DRAM_AUX0_VALUE);
 
 	setbits_le32(CCU_DRAM0_CLK, CCU_DRAM0_CLK_RUN);
 	udelay(5);
@@ -903,6 +903,11 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 
 	mctl_phy_sram_owner(true);
 
+	/*
+	 * The sequencer runs on its own clock: without it the firmware
+	 * starts and reports, but nothing ever reaches the memory.
+	 */
+	phy_write(PHY_UC_CLK_ENABLES, PHY_UC_CLK_ENABLES_ALL);
 
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_HELD);
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_STALLED);

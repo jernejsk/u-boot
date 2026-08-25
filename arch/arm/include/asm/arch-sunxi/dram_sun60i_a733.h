@@ -19,7 +19,7 @@
 #define DRAM_CCU_BASE			((uintptr_t)0x0a020000)
 #define DRAM_CCU_CFG			(DRAM_CCU_BASE + 0x010)
 #define DRAM_CCU_CFG_ONE_CHANNEL	0x2208
-#define DRAM_CCU_CFG_TWO_CHANNELS	0x2728
+#define DRAM_CCU_CFG_TWO_CHANNELS	0x273f
 #define DRAM_CCU_CFG_PREPARE		0x100
 #define DRAM_CCU_CFG_PREPARE2		0x2600
 #define DRAM_CCU_CFG_CHANNELS_MASK	0xffffc0c0
@@ -58,13 +58,13 @@
  * none of which the boot ROM leaves on.
  */
 #define CCU_DRAM_AUX0			((uintptr_t)0x02002580)
-#define CCU_DRAM_AUX0_VALUE		0xcb000000
+#define CCU_DRAM_AUX0_VALUE		0xc3000005
 #define CCU_DRAM_AUX1			((uintptr_t)0x02002584)
 #define CCU_DRAM_AUX1_GATE		BIT(0)
 #define CCU_DRAM_AUX1_RESET		BIT(16)
 #define CCU_DRAM_AUX2			((uintptr_t)0x02002588)
 #define CCU_DRAM_AUX2_PREPARE		0x08000000
-#define CCU_DRAM_AUX2_VALUE		0x89000000
+#define CCU_DRAM_AUX2_VALUE		0x81000000
 
 #define CCU_PLL_DDR			((uintptr_t)0x02002020)
 #define CCU_PLL_DDR_ENABLE		BIT(31)
@@ -299,6 +299,9 @@
  * instruction memory.
  */
 #define PHY_APBONLY_BASE		((uintptr_t)0x0aaa0000)
+/* Clocks for the microcontroller and for the sequencer it drives. */
+#define PHY_UC_CLK_ENABLES		(PHY_APBONLY_BASE + 0x008)
+#define PHY_UC_CLK_ENABLES_ALL		0x0003
 #define PHY_MICRO_CONT_MUX_SEL		(PHY_APBONLY_BASE + 0x000)
 #define PHY_MICRO_CONT_MUX_SEL_APB	0
 #define PHY_MICRO_CONT_MUX_SEL_UC	1
