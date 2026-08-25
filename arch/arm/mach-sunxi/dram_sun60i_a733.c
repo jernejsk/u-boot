@@ -759,7 +759,7 @@ static bool mctl_phy_write_message_block(const struct dram_para *para,
 
 	msg_write(MSG_PLL_BYPASS, 4);
 	msg_write(MSG_DRAM_TYPE, 4);
-	msg_write(MSG_HDT_CTRL, MSG_HDT_CTRL_VERBOSE);
+	msg_write(MSG_HDT_CTRL, MSG_HDT_CTRL_QUIET);
 	msg_write(MSG_PHY_CFG, 2);
 	msg_write(MSG_UNK_010, (para->tpr10 >> 16) & 0x1fff);
 	msg_write(MSG_ACSM_START,
@@ -837,6 +837,10 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_HELD);
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_STALLED);
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_GO);
+
+	/* Open the mailbox before waiting on anything to arrive in it. */
+	phy_write(PHY_DCT_WRITE_PROT, PHY_DCT_WRITE_PROT_ACK);
+	phy_write(PHY_MICRO_RESET, 1);
 
 	while (timer_get_us() < tmo) {
 		if (!mctl_phy_get_mail(&mail)) {
