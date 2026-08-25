@@ -690,12 +690,15 @@ static u16 mctl_msg_dram_freq(const struct dram_para *para, unsigned int pstate)
 }
 
 /* Which chip selects are populated, and how wide the memory is. */
+/* A bit per chip select, one byte per channel half. */
 static u16 mctl_msg_cs_present(const struct dram_para *para)
 {
-	if (para->para2 & PARA2_DUAL_RANK)
-		return para->para2 & PARA2_BUS_FULL_WIDTH ? 0x310 : 0x110;
+	u16 ranks = para->para2 & PARA2_DUAL_RANK ? 3 : 1;
 
-	return para->para2 & PARA2_BUS_FULL_WIDTH ? 0x320 : 0x120;
+	if (para->para2 & PARA2_BUS_FULL_WIDTH)
+		return ranks | ranks << 8;
+
+	return ranks;
 }
 
 /* A mode register value goes to both ranks, so write it into both bytes. */
