@@ -265,6 +265,8 @@
 #define PHY_DMEM_BASE			((uintptr_t)0x0a9b0000)
 #define PHY_DMEM_SIZE			0x10000
 #define PHY_DMEM_STATIC_TAIL		0x46a
+/* Fields, static tail, and the firmware data that follows them. */
+#define PHY_MSG_SIZE			0x1400
 /*
  * The command sequencer the training firmware drives the memory through,
  * and the block beside it, both with a bank per frequency point.

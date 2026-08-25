@@ -17,6 +17,7 @@
 #include <asm/arch/cpu.h>
 #include <asm/arch/dram_dw_helpers.h>
 #include <linux/delay.h>
+#include <linux/string.h>
 
 /* How long the firmware may take before we call the training failed. */
 #define PHY_TRAIN_TIMEOUT_US		1000000
@@ -635,9 +636,24 @@ static bool mctl_phy_static_config(const struct dram_para *para)
 extern const u8 a733_msgblock_tail[];
 extern const u8 a733_msgblock_tail_end[];
 
-static void msg_write(u32 off, u16 val)
+/*
+ * The memory behind the message block commits writes a whole word at a
+ * time: a halfword whose neighbour is never written does not land.  So the
+ * block is assembled here and written out in one sequential pass, which
+ * gives every word both its halves.
+ */
+static void msg_write(u16 *block, u32 off, u16 val)
 {
-	phy_write(PHY_DMEM_BASE + off, val);
+	if (off < PHY_MSG_SIZE)
+		block[off / 2] = val;
+}
+
+static void msg_flush(const u16 *block)
+{
+	u32 off;
+
+	for (off = 0; off < PHY_MSG_SIZE; off += 2)
+		phy_write(PHY_DMEM_BASE + off, block[off / 2]);
 }
 
 /*
@@ -683,12 +699,12 @@ static u16 mctl_msg_cs_present(const struct dram_para *para)
 }
 
 /* A mode register value goes to both ranks, so write it into both bytes. */
-static void msg_write_mr(u32 off, u32 value)
+static void msg_write_mr(u16 *block, u32 off, u32 value)
 {
 	u16 both = (value & 0xff) | ((value & 0xff) << 8);
 
-	msg_write(off, both);
-	msg_write(off + 2, both);
+	msg_write(block, off, both);
+	msg_write(block, off + 2, both);
 }
 
 /*
@@ -697,27 +713,28 @@ static void msg_write_mr(u32 off, u32 value)
  * from a pair of their own; nothing does yet, so the one dimensional values
  * are used.
  */
-static void mctl_msg_write_mode_registers(const struct dram_para *para)
+static void mctl_msg_write_mode_registers(u16 *block,
+					   const struct dram_para *para)
 {
-	msg_write_mr(MSG_MR_BASE + 0x00, para->mr1);
-	msg_write_mr(MSG_MR_BASE + 0x04, para->mr2);
-	msg_write_mr(MSG_MR_BASE + 0x08, para->mr3);
-	msg_write(MSG_MR_BASE + 0x0c, 0x5454);
-	msg_write(MSG_MR_BASE + 0x0e, 0x5454);
-	msg_write_mr(MSG_MR_BASE + 0x10, para->mr11);
-	msg_write_mr(MSG_MR_BASE + 0x14, para->mr12);
-	msg_write_mr(MSG_MR_BASE + 0x18, para->mr13);
+	msg_write_mr(block, MSG_MR_BASE + 0x00, para->mr1);
+	msg_write_mr(block, MSG_MR_BASE + 0x04, para->mr2);
+	msg_write_mr(block, MSG_MR_BASE + 0x08, para->mr3);
+	msg_write(block, MSG_MR_BASE + 0x0c, 0x5454);
+	msg_write(block, MSG_MR_BASE + 0x0e, 0x5454);
+	msg_write_mr(block, MSG_MR_BASE + 0x10, para->mr11);
+	msg_write_mr(block, MSG_MR_BASE + 0x14, para->mr12);
+	msg_write_mr(block, MSG_MR_BASE + 0x18, para->mr13);
 
-	msg_write_mr(MSG_VREF_BASE + 0x00, para->mr14);
-	msg_write_mr(MSG_VREF_BASE + 0x04, para->mr14);
+	msg_write_mr(block, MSG_VREF_BASE + 0x00, para->mr14);
+	msg_write_mr(block, MSG_VREF_BASE + 0x04, para->mr14);
 
-	msg_write_mr(MSG_MR_TAIL, para->mr16);
-	msg_write_mr(MSG_MR_TAIL + 0x04, para->mr17 | 0x2800);
-	msg_write(MSG_MR_TAIL + 0x08, 0x1c1c);
-	msg_write(MSG_MR_TAIL + 0x0a, 0x1010);
-	msg_write(MSG_MR_TAIL + 0x0c, 0x0202);
-	msg_write_mr(MSG_MR22, para->mr22);
-	msg_write(MSG_MR22 + 0x14, 0x0404);
+	msg_write_mr(block, MSG_MR_TAIL, para->mr16);
+	msg_write_mr(block, MSG_MR_TAIL + 0x04, para->mr17 | 0x2800);
+	msg_write(block, MSG_MR_TAIL + 0x08, 0x1c1c);
+	msg_write(block, MSG_MR_TAIL + 0x0a, 0x1010);
+	msg_write(block, MSG_MR_TAIL + 0x0c, 0x0202);
+	msg_write_mr(block, MSG_MR22, para->mr22);
+	msg_write(block, MSG_MR22 + 0x14, 0x0404);
 }
 
 /*
@@ -751,47 +768,49 @@ static bool mctl_phy_write_message_block(const struct dram_para *para,
 		return false;
 	}
 
+	u16 block[PHY_MSG_SIZE / 2];
+
 	mctl_phy_sram_owner(false);
 
-	for (i = 0; i < PHY_DMEM_STATIC_TAIL; i += 2)
-		msg_write(i, 0);
+	memset(block, 0, sizeof(block));
 
-	msg_write(MSG_SEQUENCE_CTRL, mctl_msg_sequence_ctrl(para, pstate));
-	msg_write(MSG_DRAM_FREQ, mctl_msg_dram_freq(para, pstate));
+	msg_write(block, MSG_SEQUENCE_CTRL, mctl_msg_sequence_ctrl(para, pstate));
+	msg_write(block, MSG_DRAM_FREQ, mctl_msg_dram_freq(para, pstate));
 
-	msg_write(MSG_PLL_BYPASS, 4);
-	msg_write(MSG_DRAM_TYPE, 4);
-	msg_write(MSG_HDT_CTRL, MSG_HDT_CTRL_QUIET);
-	msg_write(MSG_PHY_CFG, 2);
-	msg_write(MSG_UNK_010, (para->tpr10 >> 16) & 0x1fff);
-	msg_write(MSG_ACSM_START,
+	msg_write(block, MSG_PLL_BYPASS, 4);
+	msg_write(block, MSG_DRAM_TYPE, 4);
+	msg_write(block, MSG_HDT_CTRL, MSG_HDT_CTRL_QUIET);
+	msg_write(block, MSG_PHY_CFG, 2);
+	msg_write(block, MSG_UNK_010, (para->tpr10 >> 16) & 0x1fff);
+	msg_write(block, MSG_ACSM_START,
 		  MSG_ACSM_START_BASE + pstate * MSG_ACSM_PSTATE_STRIDE);
-	msg_write(MSG_ACSM_END,
+	msg_write(block, MSG_ACSM_END,
 		  MSG_ACSM_END_BASE + pstate * MSG_ACSM_PSTATE_STRIDE);
-	msg_write(MSG_UNK_0ca, MSG_UNK_0ca_VALUE);
-	msg_write(MSG_UNK_0cc, MSG_UNK_0ca_VALUE);
-	msg_write(MSG_TRAIN_2D, mctl_msg_train_2d(para, pstate));
-	msg_write(MSG_UNK_0ea, MSG_UNK_0ea_VALUE);
-	msg_write(MSG_UNK_100, MSG_UNK_100_VALUE);
-	msg_write(MSG_X16_PRESENT, para->tpr10 & BIT(31) ? 0xf : 0);
-	msg_write(MSG_CS_PRESENT, mctl_msg_cs_present(para));
-	msg_write(MSG_MISC, para->tpr13 & BIT(6) ? 0x1000 : 0);
+	msg_write(block, MSG_UNK_0ca, MSG_UNK_0ca_VALUE);
+	msg_write(block, MSG_UNK_0cc, MSG_UNK_0ca_VALUE);
+	msg_write(block, MSG_TRAIN_2D, mctl_msg_train_2d(para, pstate));
+	msg_write(block, MSG_UNK_0ea, MSG_UNK_0ea_VALUE);
+	msg_write(block, MSG_UNK_100, MSG_UNK_100_VALUE);
+	msg_write(block, MSG_X16_PRESENT, para->tpr10 & BIT(31) ? 0xf : 0);
+	msg_write(block, MSG_CS_PRESENT, mctl_msg_cs_present(para));
+	msg_write(block, MSG_MISC, para->tpr13 & BIT(6) ? 0x1000 : 0);
 
-	mctl_msg_write_mode_registers(para);
+	mctl_msg_write_mode_registers(block, para);
 
 	for (i = 0; i < tail; i += 2)
-		msg_write(PHY_DMEM_STATIC_TAIL + i,
+		msg_write(block, PHY_DMEM_STATIC_TAIL + i,
 			  a733_msgblock_tail[i] |
 			  (a733_msgblock_tail[i + 1] << 8));
 
 	/* The firmware's own data follows the message block. */
 	for (i = 0; i < (size_t)(a733_dmem_extra_end - a733_dmem_extra); i += 2)
-		msg_write(PHY_DMEM_STATIC_TAIL + tail + i,
+		msg_write(block, PHY_DMEM_STATIC_TAIL + tail + i,
 			  a733_dmem_extra[i] | (a733_dmem_extra[i + 1] << 8));
 
-	for (i = PHY_DMEM_STATIC_TAIL + tail +
-	     (a733_dmem_extra_end - a733_dmem_extra); i < PHY_DMEM_SIZE; i += 2)
-		msg_write(i, 0);
+	msg_flush(block);
+
+	for (i = PHY_MSG_SIZE; i < PHY_DMEM_SIZE; i += 2)
+		phy_write(PHY_DMEM_BASE + i, 0);
 
 	return true;
 }
@@ -879,7 +898,8 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 			continue;
 		}
 
-		if (mail == PHY_TRAINING_FAILED) {			debug("DRAM: pstate %u training failed\n", pstate);
+		if (mail == PHY_TRAINING_FAILED) {
+			debug("DRAM: pstate %u training failed\n", pstate);
 			return false;
 		}
 
@@ -1167,7 +1187,9 @@ bool mctl_core_init(const struct dram_para *para,
 				return false;
 	}
 
+	debug("post-train\n");
 	mctl_post_train(para, config);
+	debug("ports open\n");
 
 	return true;
 }
@@ -1250,6 +1272,7 @@ unsigned long sunxi_dram_init(void)
 	if (!mctl_core_init(&para, &config))
 		return 0;
 
+	debug("sizing\n");
 	debug("DRAM: %u columns, %u rows, %u ranks, %u bit bus\n",
 	      config.cols, config.rows, config.ranks,
 	      config.bus_full_width ? 32 : 16);
