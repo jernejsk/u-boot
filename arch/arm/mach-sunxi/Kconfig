@@ -309,6 +309,7 @@ config SUNXI_RVBAR_ADDRESS
 	hex
 	depends on ARM64
 	default 0x08100040 if MACH_SUN50I_A133
+	default 0x08001004 if MACH_SUN60I_A733
 	default 0x08000040 if MACH_SUN55I_A523
 	default 0x09010040 if SUN50I_GEN_H6
 	default 0x017000a0

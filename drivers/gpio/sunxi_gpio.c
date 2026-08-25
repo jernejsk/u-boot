@@ -41,7 +41,16 @@
 #define GPIO_DRV_REG_OFFSET	0x14
 
 /*		Newer SoCs use a slightly different register layout */
-#ifdef CONFIG_SUNXI_NEW_PINCTRL
+#if defined(CONFIG_MACH_SUN60I_A733)
+/* pin drive strength: 4 bits per pin */
+#define GPIO_DRV_INDEX(pin)	((pin) / 8)
+#define GPIO_DRV_OFFSET(pin)	(((pin) % 8) * 4)
+
+#undef GPIO_DRV_REG_OFFSET
+#define GPIO_DRV_REG_OFFSET	0x20
+#define GPIO_PULL_REG_OFFSET	0x30
+
+#elif defined(CONFIG_SUNXI_NEW_PINCTRL)
 /* pin drive strength: 4 bits per pin */
 #define GPIO_DRV_INDEX(pin)	((pin) / 8)
 #define GPIO_DRV_OFFSET(pin)	(((pin) % 8) * 4)
@@ -64,7 +73,9 @@ static void* BANK_TO_GPIO(int bank)
 	void *pio_base;
 
 	if (bank < SUNXI_GPIO_L) {
-		pio_base = (void *)(uintptr_t)SUNXI_PIO_BASE;
+		/* Only the main controller keeps its first bank set aside. */
+		pio_base = (void *)(uintptr_t)SUNXI_PIO_BASE +
+			   SUNXI_PINCTRL_FIRST_BANK;
 	} else {
 		pio_base = (void *)(uintptr_t)SUNXI_R_PIO_BASE;
 		bank -= SUNXI_GPIO_L;

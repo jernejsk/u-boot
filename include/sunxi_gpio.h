@@ -19,6 +19,9 @@
 #elif defined(CONFIG_SUN50I_GEN_H6)
 #define SUNXI_PIO_BASE		0x0300b000
 #define SUNXI_R_PIO_BASE	0x07022000
+#elif defined(CONFIG_MACH_SUN60I_A733)
+#define SUNXI_PIO_BASE		0x02000000
+#define SUNXI_R_PIO_BASE	0x07025000
 #elif defined(CONFIG_SUNXI_GEN_NCAT2)
 #define SUNXI_PIO_BASE		0x02000000
 #define SUNXI_R_PIO_BASE	0x07022000
@@ -171,12 +174,25 @@ enum sunxi_gpio_number {
 
 #define SUN9I_GPN_R_RSB		3
 
-#ifdef CONFIG_SUNXI_NEW_PINCTRL
+/*
+ * The A733 spreads its banks much further apart, and keeps the global
+ * supply registers in the space where the first bank would otherwise sit,
+ * so port A starts one bank in.
+ */
+#if defined(CONFIG_MACH_SUN60I_A733)
+	#define SUNXI_PINCTRL_BANK_SIZE	0x80
+	#define SUNXI_PINCTRL_FIRST_BANK 0x80
+	#define SUNXI_GPIO_DISABLE	0xf
+#elif defined(CONFIG_SUNXI_NEW_PINCTRL)
 	#define SUNXI_PINCTRL_BANK_SIZE	0x30
 	#define SUNXI_GPIO_DISABLE	0xf
 #else
 	#define SUNXI_PINCTRL_BANK_SIZE	0x24
 	#define SUNXI_GPIO_DISABLE	0x7
+#endif
+
+#ifndef SUNXI_PINCTRL_FIRST_BANK
+	#define SUNXI_PINCTRL_FIRST_BANK 0
 #endif
 
 /* GPIO pin pull-up/down config */
