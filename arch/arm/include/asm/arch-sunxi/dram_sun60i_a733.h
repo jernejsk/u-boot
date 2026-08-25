@@ -16,6 +16,11 @@
 #include <linux/types.h>
 
 /* Clock and reset of the whole DRAM subsystem. */
+/* What the chip glue has to say about the memory. */
+#define SYS_CFG_DRAM_CTL		((uintptr_t)0x03000160)
+#define SYS_CFG_DRAM_CTL_ON		BIT(8)
+#define SYS_CFG_DRAM_SEL		((uintptr_t)0x03000168)
+
 /* The system side of the memory's supply of clocks. */
 #define SYS_DRAM_GATE			((uintptr_t)0x07010250)
 #define SYS_DRAM_GATE_ON		BIT(0)

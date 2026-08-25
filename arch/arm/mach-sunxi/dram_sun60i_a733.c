@@ -1987,6 +1987,9 @@ static unsigned long mctl_dram_size(const struct dram_para *para,
 
 unsigned long sunxi_dram_init(void)
 {
+	/* What the memory needs from the rest of the chip. */
+	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
+
 	struct dram_config config = {
 		.cols		= PARA1_COLUMNS(para.para1),
 		.rows		= PARA1_ROWS(para.para1),
