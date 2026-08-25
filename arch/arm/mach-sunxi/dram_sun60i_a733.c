@@ -477,8 +477,12 @@ static void mctl_refresh_init(const struct dram_para *para, unsigned int ch)
 	u32 lo = (mctl_ns_to_clk(2000000, freq) >> 10) + 1;
 	u32 hi = (mctl_ns_to_clk(2000, freq) >> 10) + 1;
 
+	/*
+	 * The training firmware brings the memory up, so the controller is
+	 * told to skip doing it and to wait in self refresh instead.
+	 */
 	clrsetbits_le32(MCTL_BASE(ch) + MCTL_REFRESH, ~MCTL_REFRESH_KEEP,
-			(lo & 0xffff) | hi << 16 | MCTL_REFRESH_ENABLE);
+			(lo & 0xffff) | hi << 16 | MCTL_REFRESH_SKIP_INIT);
 
 	clrbits_le32(MCTL_BASE(ch) + MCTL_OPERATION, BIT(0));
 }

@@ -149,6 +149,8 @@
 /* The refresh windows, kept in the quarter rate domain of the first point. */
 #define MCTL_REFRESH			0xd00
 #define MCTL_REFRESH_ENABLE		BIT(30)
+/* Leave bringing the memory up to the training firmware. */
+#define MCTL_REFRESH_SKIP_INIT		(BIT(31) | BIT(30))
 #define MCTL_REFRESH_KEEP		0xfc00e000
 #define MCTL_UNK_280			0x280
 #define MCTL_UNK_288			0x288
