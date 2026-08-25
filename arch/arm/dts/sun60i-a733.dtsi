@@ -91,7 +91,7 @@
 
 		uart0: serial@2500000 {
 			compatible = "snps,dw-apb-uart";
-			reg = <0x02500000 0x1000>;
+			reg = <0x02500000 0x400>;
 			interrupts = <0 2 4>;
 			reg-shift = <2>;
 			reg-io-width = <4>;

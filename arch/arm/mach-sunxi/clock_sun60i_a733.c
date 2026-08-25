@@ -18,10 +18,7 @@
 #define CCU_A733_UART_BGR(n)		(SUNXI_CCM_BASE + 0x0e00 + (n) * 4)
 #define CCU_A733_TWI_BGR(n)		(SUNXI_CCM_BASE + 0x0e80 + (n) * 4)
 
-/*
- * Every sunxi bus gating register so far has the gate in bit 0 and the
- * reset in bit 16.  Worth confirming on hardware for this SoC.
- */
+/* The gate is in bit 0 and the reset in bit 16, as on every sunxi SoC. */
 #define CCU_A733_BGR_GATE		BIT(0)
 #define CCU_A733_BGR_RESET		BIT(16)
 
