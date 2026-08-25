@@ -549,12 +549,12 @@ static const struct phy_clk_band phy_clk_bands[] = {
 	{    0, 0x601, 0x1c3e },
 };
 
-static const struct phy_clk_band *mctl_phy_clk_band(const struct dram_para *para)
+static const struct phy_clk_band *mctl_phy_clk_band_for(unsigned int clk)
 {
 	unsigned int i;
 
 	for (i = 0; i < ARRAY_SIZE(phy_clk_bands) - 1; i++)
-		if (para->clk < phy_clk_bands[i].up_to)
+		if (clk < phy_clk_bands[i].up_to)
 			return &phy_clk_bands[i];
 
 	return &phy_clk_bands[ARRAY_SIZE(phy_clk_bands) - 1];
@@ -567,7 +567,7 @@ static const struct phy_clk_band *mctl_phy_clk_band(const struct dram_para *para
  */
 static bool mctl_phy_static_config(const struct dram_para *para)
 {
-	const struct phy_clk_band *band = mctl_phy_clk_band(para);
+	const struct phy_clk_band *band = mctl_phy_clk_band_for(para->clk);
 	bool all_pstates = para->tpr13 & TPR13_TRAIN_ALL_PSTATES;
 	unsigned int i;
 
@@ -591,6 +591,7 @@ static bool mctl_phy_static_config(const struct dram_para *para)
 	phy_write(PHY_MASTER_BASE + 0x606, 0x0009);
 	phy_write(PHY_MASTER_BASE + 0x616, 0x0000);
 	phy_write(PHY_MASTER_BASE + 0x650, 0x0000);
+
 
 	for (i = 0; i < PHY_VREF_COUNT; i++) {
 		uintptr_t base = PHY_MSGBLOCK_BLOCK_BASE + i * PHY_MSGBLOCK_STRIDE;
@@ -752,11 +753,12 @@ static void mctl_msg_write_mode_registers(u16 *block,
 
 	msg_write_mr(block, MSG_MR_TAIL, para->mr16);
 	msg_write_mr17(block, MSG_MR_TAIL + 0x04, para->mr17);
-	msg_write(block, MSG_MR_TAIL + 0x08, 0x1c1c);
-	msg_write(block, MSG_MR_TAIL + 0x0a, 0x1010);
-	msg_write(block, MSG_MR_TAIL + 0x0c, 0x0202);
+	msg_write_mr(block, MSG_MR_TAIL + 0x08, 0x1c);
+	msg_write_mr(block, MSG_MR_TAIL + 0x0c, 0x10);
+	msg_write_mr(block, MSG_MR_TAIL + 0x10, 0x02);
 	msg_write_mr(block, MSG_MR22, para->mr22);
 	msg_write(block, MSG_MR22 + 0x14, 0x0404);
+	msg_write(block, MSG_MR22 + 0x16, 0x0404);
 }
 
 /*
@@ -987,12 +989,16 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 				   unsigned int pstate)
 {
 	unsigned int freq = mctl_msg_dram_freq(para, pstate) / 2;
+	const struct phy_clk_band *band = mctl_phy_clk_band_for(freq);
 	uintptr_t acsm = PHY_ACSM(pstate) + PHY_ACSM_MRW;
 	u16 settle = mctl_ns_to_clk(PHY_SEQ_SETTLE_NS, freq);
 
 	phy_write(PHY_MASTER_BASE + 0x000, 0x0002);
+	phy_write(PHY_MASTER_BASE + PHY_MASTER_PLL, band->pll);
+	phy_write(PHY_MASTER_BASE + PHY_MASTER_DFI_CLK, band->dfi_clk);
 	phy_write(PHY_MASTER_BASE + 0x004, 0x0002);
-	phy_write(PHY_MASTER_BASE + 0x098, 0x6823);
+	phy_write(PHY_MASTER_BASE + 0x098,
+		  mctl_msg_dram_freq(para, pstate) - 5);
 	phy_write(PHY_MASTER_BASE + 0x09a, 0x0000);
 
 	phy_write(acsm + 0x00, 0x0000);
