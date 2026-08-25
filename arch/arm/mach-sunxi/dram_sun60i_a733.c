@@ -207,7 +207,6 @@ static void mctl_rmw(unsigned int ch, u32 off, u32 keep, u32 set)
 	clrsetbits_le32(MCTL_BASE(ch) + off, ~keep, set);
 }
 
-
 /*
  * The controller side of one channel: how it is wired, and the handover
  * that leaves the DRAM initialised with the mode registers it was given.
@@ -786,8 +785,6 @@ static bool mctl_phy_write_message_block(const struct dram_para *para,
 	for (i = PHY_DMEM_STATIC_TAIL + tail; i < PHY_DMEM_SIZE; i += 2)
 		msg_write(i, 0);
 
-	mctl_phy_sram_owner(true);
-
 	return true;
 }
 
@@ -888,12 +885,36 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
  * the firmware cannot drive the memory at all and every lane fails its
  * first check, whatever the frequency.
  */
+static void mctl_phy_seq_config(const struct dram_para *para,
+				unsigned int pstate)
+{
+	unsigned int freq = mctl_msg_dram_freq(para, pstate) / 2;
+	uintptr_t seq = PHY_SEQ_CTRL;
+	u16 settle = mctl_ns_to_clk(PHY_SEQ_SETTLE_NS, freq);
+
+	phy_write(seq + 0x00, 0x0000);
+	phy_write(seq + 0x02, settle);
+	phy_write(seq + 0x04, 0x0001);
+	phy_write(seq + 0x06, 0x0004);
+	phy_write(seq + 0x08, 0x0082);
+	phy_write(seq + 0x0a, 0x0001);
+	phy_write(seq + 0x10, 0x4b01);
+	phy_write(seq + 0x12, 0x6800);
+	phy_write(seq + 0x14, 0x1300);
+	phy_write(seq + 0x16, 0x000f);
+	phy_write(seq + 0x18, 0x000f);
+	phy_write(seq + 0x1c, 0x0003);
+	phy_write(seq + 0x1e, 0x0003);
+	phy_write(seq + 0x24, 0xff00);
+	phy_write(seq + 0x26, 0x8f01);
+
+}
+
 static void mctl_phy_config_pstate(const struct dram_para *para,
 				   unsigned int pstate)
 {
 	unsigned int freq = mctl_msg_dram_freq(para, pstate) / 2;
 	uintptr_t acsm = PHY_ACSM(pstate) + PHY_ACSM_MRW;
-	uintptr_t seq = PHY_SEQ(pstate) + PHY_SEQ_CTRL;
 	u16 settle = mctl_ns_to_clk(PHY_SEQ_SETTLE_NS, freq);
 
 	phy_write(PHY_MASTER_BASE + 0x004, 0x0002);
@@ -917,22 +938,77 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 	phy_write(acsm + 0x1c, PHY_ACSM_MRW_SECOND);
 	phy_write(acsm + 0x1e, 0x0014);
 
-	phy_write(seq + 0x00, 0x0000);
-	phy_write(seq + 0x02, settle);
-	phy_write(seq + 0x04, 0x0001);
-	phy_write(seq + 0x06, 0x0004);
-	phy_write(seq + 0x08, 0x0082);
-	phy_write(seq + 0x0a, 0x0001);
-	phy_write(seq + 0x10, 0x4b01);
-	phy_write(seq + 0x12, 0x6800);
-	phy_write(seq + 0x14, 0x1300);
-	phy_write(seq + 0x16, 0x000f);
-	phy_write(seq + 0x18, 0x000f);
-	phy_write(seq + 0x1c, 0x0003);
-	phy_write(seq + 0x1e, 0x0003);
-	phy_write(seq + 0x24, 0xff00);
-	phy_write(seq + 0x26, 0x8f01);
+	mctl_phy_seq_config(para, pstate);
 
+}
+
+/*
+ * Tell the controller and the clock which frequency point is about to be
+ * trained.  Each point runs the memory at its own rate, so the divider is
+ * set again for every one of them.
+ */
+static void mctl_phy_dfi_pstate(const struct dram_para *para,
+				unsigned int pstate)
+{
+	unsigned int ch;
+	u32 div;
+
+	for (ch = 0; ch < mctl_channels(para); ch++) {
+		mctl_write(ch, MCTL_TRIGGER, 0);
+		mctl_rmw(ch, MCTL_OPERATION,
+			 (u32)~MCTL_OPERATION_DFI_FREQ_MASK,
+			 MCTL_OPERATION_DFI_FREQ(pstate));
+		mctl_write(ch, MCTL_TRIGGER, MCTL_TRIGGER_GO);
+	}
+
+	clrbits_le32(CCU_DRAM0_CLK, 0x07000000);
+
+	if (para->tpr13 & TPR13_TRAIN_ALL_PSTATES)
+		div = (para->tpr2 >> (pstate * 8)) & 0x1f;
+	else
+		div = CCU_DRAM0_CLK_DIV_DEFAULT;
+
+	clrsetbits_le32(CCU_DRAM0_CLK, 0x1f, div);
+	setbits_le32(CCU_DRAM0_CLK, CCU_DRAM0_CLK_PREPARE);
+	udelay(1000);
+}
+
+/*
+ * Which pad of each byte lane carries which data bit.  Without this the
+ * PHY drives the wrong pins and the memory sees a scrambled bus, so its
+ * mode registers never read back what was written.
+ */
+static void mctl_phy_load_dq_map(void)
+{
+	static const u16 map[2][PHY_DQ_MAP_COUNT] = {
+		{ 3, 6, 4, 0, 2, 5, 1 },
+		{ 3, 0, 6, 4, 2, 5, 1 },
+	};
+	unsigned int lane, i;
+
+	for (lane = 0; lane < ARRAY_SIZE(map); lane++)
+		for (i = 0; i < PHY_DQ_MAP_COUNT; i++)
+			phy_write(PHY_DQ_MAP(lane) + i * 2, map[lane][i]);
+}
+
+/*
+ * The same for the command and address bus, one map per slice.  Between
+ * this and the data map, the PHY knows how the board is wired.
+ */
+static void mctl_phy_load_ca_map(void)
+{
+	static const u16 map[PHY_DBYTE_COUNT][PHY_CA_MAP_COUNT] = {
+		{ 4, 3, 5, 7, 0, 1, 6, 2 },
+		{ 3, 2, 1, 0, 5, 7, 6, 4 },
+		{ 1, 4, 5, 2, 7, 6, 0, 3 },
+		{ 6, 7, 3, 0, 4, 5, 1, 2 },
+	};
+	unsigned int slice, i;
+
+	for (slice = 0; slice < PHY_DBYTE_COUNT; slice++)
+		for (i = 0; i < PHY_CA_MAP_COUNT; i++)
+			phy_write(PHY_DBYTE(slice) + PHY_CA_MAP + i * 2,
+				  map[slice][i]);
 }
 
 /* Everything one frequency point needs, from its tables to its training. */
@@ -941,9 +1017,14 @@ static bool mctl_train_pstate(const struct dram_para *para,
 			      unsigned int pstate)
 {
 	mctl_phy_config_pstate(para, pstate);
+	mctl_phy_dfi_pstate(para, pstate);
 
 	if (!mctl_phy_write_message_block(para, config, pstate))
 		return false;
+
+	mctl_phy_load_dq_map();
+	mctl_phy_load_ca_map();
+	mctl_phy_sram_owner(true);
 
 	/*
 	 * The firmware leaves the delays it found in the PHY, so the point it

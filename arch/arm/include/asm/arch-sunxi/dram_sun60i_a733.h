@@ -154,6 +154,9 @@
 #define MCTL_OPERATION			0x510
 #define MCTL_OPERATION_RESUME		BIT(14)
 #define MCTL_OPERATION_UNK_5		BIT(5)
+/* Which frequency point the interface is running for. */
+#define MCTL_OPERATION_DFI_FREQ(n)	((n) << 8)
+#define MCTL_OPERATION_DFI_FREQ_MASK	0x1f00
 #define MCTL_OPERATION_EXIT_TRAINING	(BIT(12) | BIT(0))
 #define MCTL_OPERATION_DONE		0x514
 #define MCTL_OPERATION_DONE_FLAG	BIT(0)
@@ -222,6 +225,9 @@
 #define PHY_DBYTE_STRIDE		0x2000
 #define PHY_DBYTE(lane)			(PHY_DBYTE_BASE + (lane) * PHY_DBYTE_STRIDE)
 #define PHY_DBYTE_COUNT			4
+/* Which pad of each slice carries which command and address bit. */
+#define PHY_CA_MAP			0x100
+#define PHY_CA_MAP_COUNT		8
 #define PHY_DBYTE_DRIVE			0x146
 #define PHY_DBYTE_DRIVE_EVEN		0x0b3f
 #define PHY_DBYTE_DRIVE_ODD		0x0b33
@@ -239,7 +245,14 @@
  * voltage each half of the interface samples against.
  */
 #define PHY_MSGBLOCK_BLOCK_BASE		((uintptr_t)0x0a960000)
-#define PHY_MSGBLOCK_BASE		(PHY_MSGBLOCK_BLOCK_BASE + 0x120)
+/*
+ * Which pad of the byte lane carries which data bit.  The firmware
+ * rewrites these while it trains, so what a trained PHY reads back is not
+ * what it was given.
+ */
+#define PHY_DQ_MAP_BASE			(PHY_MSGBLOCK_BLOCK_BASE + 0x120)
+#define PHY_DQ_MAP(lane)		(PHY_DQ_MAP_BASE + (lane) * 0x2000)
+#define PHY_DQ_MAP_COUNT		7
 #define PHY_MSGBLOCK_STRIDE		0x2000
 #define PHY_VREF_COUNT			2
 #define PHY_VREF_DQ0			0x158
@@ -263,10 +276,13 @@
 #define PHY_ACSM_MRW			0x730
 #define PHY_ACSM_MRW_OPCODE		0x8401
 #define PHY_ACSM_MRW_SECOND		0x8400
+/*
+ * The sequencer's control block sits at one address for every frequency
+ * point, unlike the command banks beside it: each point rewrites it with
+ * its own values.
+ */
 #define PHY_SEQ_BASE			((uintptr_t)0x0aa20000)
-#define PHY_SEQ(pstate)			(PHY_SEQ_BASE + \
-					 (pstate) * PHY_PSTATE_STRIDE)
-#define PHY_SEQ_CTRL			0x1000
+#define PHY_SEQ_CTRL			(PHY_SEQ_BASE + 0x1000)
 /* The gap the memory needs before the sequencer may drive it again. */
 #define PHY_SEQ_SETTLE_NS		24
 #define PHY_ACSM_MR_COMMANDS		(PHY_ACSM_BASE + 0x1ad0)
