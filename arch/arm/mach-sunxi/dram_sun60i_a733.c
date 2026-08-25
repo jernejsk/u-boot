@@ -10,6 +10,7 @@
  * training through a mailbox.
  */
 
+#define DEBUG 1
 #include <init.h>
 #include <log.h>
 #include <time.h>
@@ -1467,6 +1468,9 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 	uintptr_t acsm = PHY_ACSM(pstate) + MSG_ACSM_START_BASE * 8;
 
 	phy_write(PHY_MASTER_BASE + 0x000, 0x0002);
+	phy_write(PHY_MASTER_BASE + 0x002, 0x1122);
+	phy_write(PHY_MASTER_BASE + 0x082, 0x0001);
+	phy_write(PHY_MASTER_BASE + 0x092, 0x03f0);
 	phy_write(PHY_MASTER_BASE + PHY_MASTER_PLL, band->pll);
 	phy_write(PHY_MASTER_BASE + PHY_MASTER_DFI_CLK, band->dfi_clk);
 	phy_write(PHY_MASTER_BASE + 0x004, 0x0002);
@@ -1692,6 +1696,26 @@ static bool mctl_train_pstate(const struct dram_para *para,
 
 	mctl_phy_load_dq_map();
 	mctl_phy_load_ca_map();
+	{
+		static const struct { const char *n; uintptr_t b; u32 c; } w[] = {
+			{ "MASTER", PHY_MASTER_BASE, 0x100 },
+			{ "APB", PHY_APBONLY_BASE, 0x080 },
+			{ "SEQ", PHY_SEQ_CTRL, 0x040 },
+			{ "ANIB0", PHY_DBYTE_BASE, 0x200 },
+			{ "DBYTE0", PHY_MSGBLOCK_BLOCK_BASE, 0x200 },
+		};
+		unsigned int t, o;
+
+		for (t = 0; t < ARRAY_SIZE(w); t++)
+			for (o = 0; o < w[t].c; o += 8)
+				debug("%s+%03x: %04x %04x %04x %04x\n",
+				      w[t].n, o,
+				      phy_read(w[t].b + o),
+				      phy_read(w[t].b + o + 2),
+				      phy_read(w[t].b + o + 4),
+				      phy_read(w[t].b + o + 6));
+	}
+
 	mctl_phy_sram_owner(true);
 
 	/*
