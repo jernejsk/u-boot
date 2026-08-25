@@ -121,6 +121,10 @@
 
 
 /* Controller registers, by what they do rather than by their number. */
+#define MCTL_DEVICE_CFG			0x000
+#define MCTL_DEVICE_CFG_LPDDR5		0x03081008
+#define MCTL_QUEUE_CFG			0x184
+#define MCTL_QUEUE_CFG_VALUE		0x00000002
 #define MCTL_UNK_010			0x010
 
 /*
@@ -162,6 +166,16 @@
 #define MCTL_OPERATION_DONE_FLAG	BIT(0)
 #define MCTL_UNK_518			0x518
 #define MCTL_QUASI_DYNAMIC_GATE		0xb84
+/*
+ * Registers the controller only takes on between these two: drop the
+ * flag, write them, raise it, and wait for the controller to say it has
+ * them.
+ */
+#define MCTL_PROGRAM			0xc80
+#define MCTL_PROGRAM_OPEN		0
+#define MCTL_PROGRAM_COMMIT		1
+#define MCTL_PROGRAM_ACK		0xc84
+#define MCTL_PROGRAM_ACK_DONE		BIT(0)
 #define MCTL_QUASI_DYNAMIC_OPEN		BIT(0)
 #define MCTL_TRIGGER			0xc80
 #define MCTL_TRIGGER_GO			1

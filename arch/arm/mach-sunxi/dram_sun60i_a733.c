@@ -215,6 +215,16 @@ static void mctl_rmw(unsigned int ch, u32 off, u32 keep, u32 set)
  * that leaves the DRAM initialised with the mode registers it was given.
  * Both channels of a two channel board are told exactly the same thing.
  */
+/*
+ * Two settings the wrapper only takes once its cores are running: what
+ * kind of memory hangs off the channel, and how its queue is arbitrated.
+ */
+static void mctl_com_settle_channel(unsigned int ch)
+{
+	mctl_write(ch, MCTL_DEVICE_CFG, MCTL_DEVICE_CFG_LPDDR5);
+	mctl_write(ch, MCTL_QUEUE_CFG, MCTL_QUEUE_CFG_VALUE);
+}
+
 static bool mctl_com_init_channel(const struct dram_para *para,
 				  const struct dram_config *config,
 				  unsigned int ch)
@@ -459,6 +469,29 @@ static void mctl_refresh_init(const struct dram_para *para, unsigned int ch)
 	clrbits_le32(MCTL_BASE(ch) + MCTL_OPERATION, BIT(0));
 }
 
+static void mctl_program_open(unsigned int ch)
+{
+	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
+}
+
+static bool mctl_program_commit(unsigned int ch)
+{
+	u32 tmo = timer_get_us() + 1000;
+
+	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
+
+	while (!(readl(MCTL_BASE(ch) + MCTL_PROGRAM_ACK) &
+		 MCTL_PROGRAM_ACK_DONE))
+		if (timer_get_us() > tmo) {
+			debug("DRAM: channel %u never took its settings\n", ch);
+			return false;
+		}
+
+	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
+
+	return true;
+}
+
 static void addrmap_write(unsigned int ch, unsigned int n, u32 val)
 {
 	writel(val, MCTL_ADDRMAP(ch) + MCTL_ADDRMAP_REG(n));
@@ -480,6 +513,7 @@ static bool mctl_addrmap_init(const struct dram_para *para, unsigned int ch,
 	unsigned int row_base = spread - 6;
 	unsigned int bank_group, rank_row;
 
+	mctl_program_open(ch);
 	if (rank != 2) {
 		debug("DRAM: no address map for %u ranks\n", rank);
 		return false;
@@ -508,7 +542,7 @@ static bool mctl_addrmap_init(const struct dram_para *para, unsigned int ch,
 	mctl_write(ch, MCTL_UNK_220, MCTL_UNK_220_LPDDR5);
 	mctl_write(ch, MCTL_UNK_224, 0);
 
-	return true;
+	return mctl_program_commit(ch);
 }
 
 /*
@@ -1845,6 +1879,9 @@ bool mctl_core_init(const struct dram_para *para,
 
 	/* The controller cores only start once this lets them go. */
 	mctl_sys_release_reset(para);
+
+	for (i = 0; i < mctl_channels(para); i++)
+		mctl_com_settle_channel(i);
 
 	if (!mctl_phy_static_config(para))
 		return false;
