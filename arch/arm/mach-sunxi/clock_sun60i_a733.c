@@ -20,6 +20,10 @@
 #define CCU_A733_TWI_BGR(n)		((uintptr_t)SUNXI_CCM_BASE + 0x0e80 + \
 					 (n) * 4)
 
+/* The TWI the PMIC sits on is clocked by the always-on controller. */
+#define CCU_A733_R_TWI_BGR		((uintptr_t)SUNXI_PRCM_BASE + 0x019c)
+#define CCU_A733_R_TWI_PORT		5
+
 /* The gate is in bit 0 and the reset in bit 16, as on every sunxi SoC. */
 #define CCU_A733_BGR_GATE		BIT(0)
 #define CCU_A733_BGR_RESET		BIT(16)
@@ -55,15 +59,19 @@ unsigned int clock_get_pll6(void)
 
 int clock_twi_onoff(int port, int state)
 {
-	if (port > 4)
+	uintptr_t reg;
+
+	if (port == CCU_A733_R_TWI_PORT)
+		reg = CCU_A733_R_TWI_BGR;
+	else if (port <= 4)
+		reg = CCU_A733_TWI_BGR(port);
+	else
 		return -1;
 
 	if (state)
-		setbits_le32(CCU_A733_TWI_BGR(port),
-			     CCU_A733_BGR_GATE | CCU_A733_BGR_RESET);
+		setbits_le32(reg, CCU_A733_BGR_GATE | CCU_A733_BGR_RESET);
 	else
-		clrbits_le32(CCU_A733_TWI_BGR(port),
-			     CCU_A733_BGR_GATE | CCU_A733_BGR_RESET);
+		clrbits_le32(reg, CCU_A733_BGR_GATE | CCU_A733_BGR_RESET);
 
 	return 0;
 }
