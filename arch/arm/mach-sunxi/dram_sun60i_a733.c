@@ -977,19 +977,10 @@ static void mctl_phy_seq_config(const struct dram_para *para,
 
 	phy_write(seq + 0x00, 0x0000);
 	phy_write(seq + 0x02, settle);
-	phy_write(seq + 0x04, 0x0001);
-	phy_write(seq + 0x06, 0x0004);
-	phy_write(seq + 0x08, 0x0082);
-	phy_write(seq + 0x0a, 0x0001);
-	phy_write(seq + 0x10, 0x4b01);
 	phy_write(seq + 0x12, 0x6800);
 	phy_write(seq + 0x14, 0x1300);
 	phy_write(seq + 0x16, 0x000f);
 	phy_write(seq + 0x18, 0x000f);
-	phy_write(seq + 0x1c, 0x0003);
-	phy_write(seq + 0x1e, 0x0003);
-	phy_write(seq + 0x24, 0xff00);
-	phy_write(seq + 0x26, 0x8f01);
 
 }
 
@@ -1470,8 +1461,41 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 
 	phy_write(PHY_MASTER_BASE + 0x000, 0x0002);
 	phy_write(PHY_MASTER_BASE + 0x002, 0x1122);
-	phy_write(PHY_MASTER_BASE + 0x082, 0x0001);
-	phy_write(PHY_MASTER_BASE + 0x092, 0x03f0);
+	phy_write(PHY_MASTER_BASE + 0x006, 0x0001);
+	phy_write(PHY_MASTER_BASE + 0x008, 0x012c);
+	phy_write(PHY_MASTER_BASE + 0x014, 0x0040);
+	phy_write(PHY_MASTER_BASE + 0x020, 0x0050);
+	phy_write(PHY_MASTER_BASE + 0x022, 0x000f);
+	phy_write(PHY_MASTER_BASE + 0x024, 0xa1a1);
+	phy_write(PHY_MASTER_BASE + 0x026, 0x002c);
+	phy_write(PHY_MASTER_BASE + 0x028, 0x1301);
+	phy_write(PHY_MASTER_BASE + 0x02e, 0x0040);
+	phy_write(PHY_MASTER_BASE + 0x058, 0x082f);
+	phy_write(PHY_MASTER_BASE + 0x05a, 0x082f);
+	phy_write(PHY_MASTER_BASE + 0x05c, 0x0817);
+	phy_write(PHY_MASTER_BASE + 0x05e, 0x0817);
+	phy_write(PHY_MASTER_BASE + 0x060, 0x082f);
+	phy_write(PHY_MASTER_BASE + 0x06a, 0x0c08);
+	phy_write(PHY_MASTER_BASE + 0x06c, 0x0c08);
+	phy_write(PHY_MASTER_BASE + 0x06e, 0x0414);
+	phy_write(PHY_MASTER_BASE + 0x070, 0x1918);
+	phy_write(PHY_MASTER_BASE + 0x072, 0x0c10);
+	phy_write(PHY_MASTER_BASE + 0x074, 0x0c10);
+	phy_write(PHY_MASTER_BASE + 0x076, 0x041c);
+	phy_write(PHY_MASTER_BASE + 0x078, 0x2920);
+	phy_write(PHY_MASTER_BASE + 0x07a, 0x0c04);
+	phy_write(PHY_MASTER_BASE + 0x07c, 0x0c04);
+	phy_write(PHY_MASTER_BASE + 0x07e, 0x0410);
+	phy_write(PHY_MASTER_BASE + 0x080, 0x1114);
+	phy_write(PHY_MASTER_BASE + 0x08e, 0x007f);
+
+	for (i = 0; i < PHY_VREF_COUNT; i++) {
+		uintptr_t d = PHY_MSGBLOCK_BLOCK_BASE + i * PHY_MSGBLOCK_STRIDE;
+
+		phy_write(d + 0x172, 0x0001);
+		phy_write(d + 0x174, 0x0002);
+		phy_write(d + 0x180, 0x0004);
+	}
 	phy_write(PHY_MASTER_BASE + PHY_MASTER_PLL, band->pll);
 	phy_write(PHY_MASTER_BASE + PHY_MASTER_DFI_CLK, band->dfi_clk);
 	phy_write(PHY_MASTER_BASE + 0x004, 0x0002);
@@ -1500,9 +1524,16 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		phy_write(a + 0x096, odt);
 		phy_write(a + 0x098, 0x0800);
 		phy_write(a + 0x09a, 0x0800);
+		phy_write(a + 0x016, 0x0000);
+		phy_write(a + 0x01e, 0x0686);
+		phy_write(a + 0x028, 0x3232);
+		phy_write(a + 0x05c, 0x0000);
+		phy_write(a + 0x05e, 0x0000);
+		phy_write(a + 0x066, 0x0000);
+		phy_write(a + 0x09c, 0x0033);
+		phy_write(a + 0x09e, 0x0033);
 		phy_write(a + 0x0a0, vref);
 		phy_write(a + 0x0a2, vref);
-		phy_write(a + 0x0ac, 0x0004);
 
 		for (j = 0; j < 4; j++)
 			phy_write(a + 0x0b4 + j * 2, 0x0266);
@@ -1519,15 +1550,8 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		phy_write(a + 0x12a, 0x00aa);
 		phy_write(a + 0x12e, 0x07ff);
 		phy_write(a + 0x14a, 0x0001);
-		phy_write(a + 0x154, 0x0800);
 		phy_write(a + 0x15a, 0x0002);
 		phy_write(a + 0x15c, 0x001f);
-		phy_write(a + 0x160, 0x0004);
-		phy_write(a + 0x162, 0x0180);
-		phy_write(a + 0x16a, 0x0001);
-		phy_write(a + 0x172, 0x0001);
-		phy_write(a + 0x174, 0x0001);
-		phy_write(a + 0x17c, 0x0001);
 		phy_write(a + 0x1aa, 0x006a);
 		phy_write(a + 0x1ac, 0x0058);
 		phy_write(a + 0x1ae, 0x0300);
@@ -1536,6 +1560,8 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		phy_write(a + 0x1b4, 0x1200);
 		phy_write(a + 0x1be, 0x006b);
 		phy_write(a + 0x1c0, 0x0400);
+		phy_write(a + 0x1b2, 0x0080);
+		phy_write(a + 0x1c2, 0x0008);
 		phy_write(a + 0x1c4, 0x0294);
 		phy_write(a + 0x1d2, vref);
 		phy_write(a + 0x1d6, 0x0040);
@@ -1550,11 +1576,12 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		unsigned int j;
 
 		phy_write(d + 0x000, 0x0006);
-		phy_write(d + 0x002, 0x003a);
-		phy_write(d + 0x004, 0x0040);
 		phy_write(d + 0x00a, 0x0266);
 		phy_write(d + 0x00c, 0x0266);
 		phy_write(d + 0x010, 0x0002);
+		phy_write(d + 0x05c, 0x0000);
+		phy_write(d + 0x066, 0x0000);
+		phy_write(d + 0x068, 0x0000);
 		phy_write(d + 0x070, 0x0003);
 		phy_write(d + 0x072, 0x0003);
 		phy_write(d + 0x074, 0x0003);
@@ -1565,6 +1592,8 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		phy_write(d + 0x086, odt | odt << 8);
 		phy_write(d + 0x090, 0x0c00);
 		phy_write(d + 0x092, 0x0c00);
+		phy_write(d + 0x094, 0x0e00);
+		phy_write(d + 0x096, 0x0e00);
 		for (j = 0; j < 4; j++)
 			phy_write(d + 0x0a0 + j * 2, vref);
 		phy_write(d + 0x0c0, 0x0003);
@@ -1576,10 +1605,16 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		phy_write(d + 0x150, 0x0001);
 		phy_write(d + 0x152, 0x0001);
 		phy_write(d + 0x156, 0x0001);
+		phy_write(d + 0x162, 0xffff);
+		phy_write(d + 0x164, 0xfefe);
+		phy_write(d + 0x166, 0xfefe);
 		phy_write(d + 0x168, 0xfede);
+		phy_write(d + 0x16a, 0xffde);
+		phy_write(d + 0x16c, 0xffdf);
 		phy_write(d + 0x172, 0x0001);
 		phy_write(d + 0x174, 0x0002);
-		phy_write(d + 0x17c, 0x00cf);
+		phy_write(d + 0x17c, 0x01bd);
+		phy_write(d + 0x180, 0x0004);
 		phy_write(d + 0x17e, 0x0400);
 		phy_write(d + 0x192, 0x7e7e);
 		phy_write(d + 0x194, 0xf821);
