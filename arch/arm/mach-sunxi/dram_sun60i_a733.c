@@ -1540,6 +1540,9 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 	phy_write(PHY_MASTER_BASE + 0x07e, 0x0410);
 	phy_write(PHY_MASTER_BASE + 0x080, 0x1114);
 	phy_write(PHY_MASTER_BASE + 0x08e, 0x007f);
+	phy_write(PHY_MASTER_BASE + 0x1b2, 0x0001);
+	phy_write(PHY_MASTER_BASE + 0x30c, 0x00a1);
+	phy_write(PHY_MASTER_BASE + 0x30e, 0x0040);
 
 	for (i = 0; i < PHY_VREF_COUNT; i++) {
 		uintptr_t d = PHY_MSGBLOCK_BLOCK_BASE + i * PHY_MSGBLOCK_STRIDE;
@@ -1987,6 +1990,8 @@ static unsigned long mctl_dram_size(const struct dram_para *para,
 
 unsigned long sunxi_dram_init(void)
 {
+	debug("syscfg 160=%08x 168=%08x\n", readl(SYS_CFG_DRAM_CTL),
+	      readl(SYS_CFG_DRAM_SEL));
 	/* What the memory needs from the rest of the chip. */
 	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
 
