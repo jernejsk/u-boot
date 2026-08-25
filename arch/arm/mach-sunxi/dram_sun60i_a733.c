@@ -21,9 +21,6 @@
 /* How long the firmware may take before we call the training failed. */
 #define PHY_TRAIN_TIMEOUT_US		1000000
 
-/* How long the controller may take to say it has done what it was told. */
-#define MCTL_TRIGGER_TIMEOUT_US		1000000
-
 /* The training firmware, built into the SPL. */
 extern const u8 a733_phy_imem[];
 extern const u8 a733_phy_imem_end[];
@@ -85,7 +82,8 @@ static unsigned int mctl_channels(const struct dram_para *para)
 	return para->tpr13 & TPR13_TWO_CHANNELS ? 2 : 1;
 }
 
-static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch);
+static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch,
+			   const struct dram_config *config);
 
 /*
  * Bring the DRAM clock up and take the controller and PHY out of reset.  The
@@ -150,19 +148,12 @@ static void mctl_rmw(unsigned int ch, u32 off, u32 keep, u32 set)
  * Some of what the controller is told only takes effect when it is asked
  * to, and it answers when it has done it.
  */
-static bool mctl_trigger(unsigned int ch)
+static void mctl_trigger(unsigned int ch)
 {
-	unsigned long tmo;
-
 	mctl_write(ch, MCTL_TRIGGER, MCTL_TRIGGER_GO);
 
-	tmo = timer_get_us() + MCTL_TRIGGER_TIMEOUT_US;
-	while (!(readl(MCTL_BASE(ch) + MCTL_TRIGGER_DONE) &
-		 MCTL_TRIGGER_DONE_FLAG))
-		if (timer_get_us() > tmo)
-			return false;
-
-	return true;
+	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_TRIGGER_DONE),
+			      MCTL_TRIGGER_DONE_FLAG, MCTL_TRIGGER_DONE_FLAG);
 }
 
 /*
@@ -170,7 +161,9 @@ static bool mctl_trigger(unsigned int ch)
  * that leaves the DRAM initialised with the mode registers it was given.
  * Both channels of a two channel board are told exactly the same thing.
  */
-static bool mctl_com_init_channel(const struct dram_para *para, unsigned int ch)
+static bool mctl_com_init_channel(const struct dram_para *para,
+				  const struct dram_config *config,
+				  unsigned int ch)
 {
 	unsigned int n;
 
@@ -197,7 +190,7 @@ static bool mctl_com_init_channel(const struct dram_para *para, unsigned int ch)
 	mctl_rmw(ch, MCTL_UNK_208, 0xffffffff, 0x00000001);
 	mctl_rmw(ch, MCTL_OPERATION, 0xfffcffff, MCTL_OPERATION_IDLE);
 
-	if (!mctl_ddrc_init(para, ch))
+	if (!mctl_ddrc_init(para, ch, config))
 		return false;
 
 	/* Quasi dynamic registers may only be written while this is low. */
@@ -205,13 +198,13 @@ static bool mctl_com_init_channel(const struct dram_para *para, unsigned int ch)
 
 	mctl_write(ch, MCTL_TRIGGER, 0);
 	mctl_rmw(ch, MCTL_OPERATION, 0xfffcffee, MCTL_OPERATION_WRITE_MR);
-	if (!mctl_trigger(ch))
-		return false;
+	mctl_trigger(ch);
 
 	mctl_write(ch, MCTL_TRIGGER, 0);
 	mctl_rmw(ch, MCTL_OPERATION, 0xfffcfffe, MCTL_OPERATION_START);
+	mctl_trigger(ch);
 
-	return mctl_trigger(ch);
+	return true;
 }
 
 static bool mctl_com_init(const struct dram_para *para,
@@ -220,47 +213,268 @@ static bool mctl_com_init(const struct dram_para *para,
 	unsigned int ch;
 
 	for (ch = 0; ch < mctl_channels(para); ch++)
-		if (!mctl_com_init_channel(para, ch))
+		if (!mctl_com_init_channel(para, config, ch))
 			return false;
 
 	return true;
 }
 
-/* One timing register, as the table below spells it out. */
-struct mctl_ddrc_reg {
-	u16	off;
-	u32	val;
-};
-
 /*
- * The timings, the address map and the termination that go into each of a
- * channel's four instances.  They follow from the rate the board runs at,
- * so there is one table per rate; only the rate the A7A uses is here.
+ * The rate a frequency point runs the controller at.  A board divides its
+ * own clock down for each point, and says by how much in TPR2, one nibble
+ * per point.
  */
-static const struct mctl_ddrc_reg mctl_ddrc_lpddr5_1800[] = {
-};
-
-/*
- * Program one channel's timing instances.  All four get the same table:
- * they differ in which part of the address space they answer for, not in
- * how the memory behaves.
- */
-static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch)
+static unsigned int mctl_ddrc_freq(const struct dram_para *para, unsigned int n)
 {
-	const struct mctl_ddrc_reg *table = mctl_ddrc_lpddr5_1800;
-	unsigned int n, i;
+	unsigned int divider = ((para->tpr2 >> (n * 8)) & 0x1f) + 1;
 
-	if (!ARRAY_SIZE(mctl_ddrc_lpddr5_1800)) {
-		debug("DRAM: no timings for %u MHz yet\n", para->clk);
+	return para->clk / divider;
+}
+
+/*
+ * How many clocks of a given rate a span of nanoseconds takes, rounded up
+ * the way every timing in the tables below is.
+ */
+static u32 mctl_ns_to_clk(u32 ns, unsigned int freq_mhz)
+{
+	return DIV_ROUND_UP(ns * freq_mhz, 1000);
+}
+
+/*
+ * What the memory needs, at one frequency point.  Every field is a JEDEC
+ * span in nanoseconds turned into clocks of that point's rate, with the
+ * floor the controller insists on.  The names are the offsets they end up
+ * in, because what the controller calls them is not documented.
+ */
+struct mctl_ddrc_timings {
+	u32	t_34, t_38, t_3c, t_40, t_44, t_48, t_4c, t_50;
+	u32	t_6c, t_70, t_74, t_78, t_7c, t_80, t_84, t_88, t_8c;
+	u32	t_94, t_98, t_9c, t_a0, t_a4, t_ac, t_b0, t_b4, t_b8, t_bc;
+	u32	t_c0, t_c4, t_c8, t_cc, t_d0, t_d4, t_d8;
+	u32	t_e0, t_e4, t_e8, t_ec, t_f0, t_f4, t_f8, t_fc;
+	u32	t_100, t_104, t_108, t_10c, t_110, t_114, t_118, t_11c;
+	u32	wl, rl, u4, u5;
+};
+
+static void mctl_ddrc_compute(const struct dram_para *para, unsigned int freq,
+			      struct mctl_ddrc_timings *t)
+{
+	bool long_latency = para->tpr10 & BIT(31);
+
+	t->wl = long_latency ? 14 : 13;
+	t->rl = long_latency ? 22 : 21;
+
+	t->t_c8	 = mctl_ns_to_clk(20, freq);
+	t->t_84	 = max(mctl_ns_to_clk(5, freq), 3u);
+	t->t_cc	 = max(mctl_ns_to_clk(5, freq), 2u);
+	t->t_9c	 = max(mctl_ns_to_clk(18, freq), 2u);
+	t->t_c4	 = max(mctl_ns_to_clk(7, freq), 3u);
+	t->t_f4	 = max(mctl_ns_to_clk(long_latency ? 14 : 12, freq), 4u);
+	t->t_114 = mctl_ns_to_clk(8, freq);
+	t->t_118 = max(t->t_114, 2u);
+	t->t_100 = t->t_118;
+	t->t_104 = max(mctl_ns_to_clk(21, freq), 2u);
+	t->t_f8	 = max(mctl_ns_to_clk(42, freq), 3u);
+	t->t_98	 = t->t_f8 + t->t_104;
+	t->t_c0	 = mctl_ns_to_clk(3906, freq) >> 5;
+	t->t_8c	 = (t->t_c0 * 9) >> 5;
+	t->t_f0	 = mctl_ns_to_clk(380, freq);
+	t->t_110 = t->t_f0 + t->t_118;
+	t->t_50	 = mctl_ns_to_clk(260, freq);
+	t->t_94	 = mctl_ns_to_clk(90, freq);
+	t->t_80	 = mctl_ns_to_clk(3, freq);
+	t->t_78	 = t->t_80 + 7;
+	t->t_48	 = t->t_cc + 1;
+	t->t_d0	 = mctl_ns_to_clk(10, freq) + 1;
+	t->t_34	 = t->t_d0;
+	t->t_88	 = max(mctl_ns_to_clk(15, freq), 2u);
+	t->t_e0	 = mctl_ns_to_clk(6000, freq) + 10;
+	t->t_6c	 = mctl_ns_to_clk(30, freq);
+	t->t_108 = max(t->t_6c, 4u);
+	t->t_70	 = max(mctl_ns_to_clk(50, freq), 3u);
+	t->t_44	 = max(mctl_ns_to_clk(7, freq), 4u) + 9;
+	t->t_4c	 = DIV_ROUND_UP(mctl_ns_to_clk(200000, freq), 1024);
+	t->t_d8	 = t->wl * 4 - 5;
+	t->t_ec	 = t->rl + 10;
+	t->t_3c	 = t->t_ec;
+	t->t_7c	 = t->wl + 5;
+	t->t_40	 = t->wl + 1;
+	t->t_e8	 = t->wl + 3;
+	t->t_bc	 = t->t_f4 + 11;
+	t->t_11c = t->t_c8 + 11 + t->wl;
+	t->t_fc	 = t->t_100 + max(t->t_114, 4u) + t->wl + 6;
+	t->t_d4	 = max(t->t_114, 4u) + 7 + t->rl + 4;
+	t->t_ac	 = (mctl_ns_to_clk(1, freq) >> 2) + 11;
+	t->t_74	 = (mctl_ns_to_clk(1, freq) >> 2) + 2 + t->t_e8;
+	t->t_b0	 = 12;
+	t->t_a0	 = 4;
+	t->t_38	 = 16;
+	t->t_b4	 = 2;
+	t->t_10c = 10;
+	t->t_e4	 = 3;
+	t->t_b8	 = 2;
+	t->t_a4	 = 7;
+	t->u4	 = 10;
+	t->u5	 = max(mctl_ns_to_clk(40, freq), 8u);
+}
+
+static void ddrc_write(unsigned int ch, unsigned int n, u32 off, u32 val)
+{
+	writel(val, MCTL_DDRC_BASE(ch, n) + off);
+}
+
+static void ddrc_rmw(unsigned int ch, unsigned int n, u32 off, u32 keep, u32 set)
+{
+	clrsetbits_le32(MCTL_DDRC_BASE(ch, n) + off, ~keep, set);
+}
+
+/* Everything one frequency point needs to know about the memory. */
+static void mctl_ddrc_bank_init(const struct dram_para *para, unsigned int ch,
+				unsigned int n)
+{
+	struct mctl_ddrc_timings t;
+
+	mctl_ddrc_compute(para, mctl_ddrc_freq(para, n), &t);
+
+	ddrc_write(ch, n, 0x000, t.t_f8 | t.t_8c << 8 | t.t_c8 << 16 |
+			  t.t_ec << 24);
+	ddrc_write(ch, n, 0x004, t.t_98 | t.t_100 << 8 | t.t_c4 << 16);
+	ddrc_write(ch, n, 0x008, t.t_bc | t.t_e8 << 8 | t.wl << 16 |
+			  t.t_a4 << 24);
+	ddrc_write(ch, n, 0x00c, t.t_d4 | t.t_fc << 8 | t.u4 << 16);
+	ddrc_write(ch, n, 0x010, t.t_104 | t.t_cc << 8 | t.t_a0 << 16 |
+			  t.t_9c << 24);
+	ddrc_write(ch, n, 0x014, t.t_d0 | t.t_88 << 8 | t.t_84 << 16 |
+			  t.t_b8 << 24);
+	ddrc_write(ch, n, 0x018, t.t_c4 + 2);
+	ddrc_write(ch, n, 0x01c, t.t_80);
+	ddrc_write(ch, n, 0x024, t.t_44 | t.t_48 << 8 | BIT(17));
+	ddrc_write(ch, n, 0x030, t.t_e4 << 16);
+	ddrc_write(ch, n, 0x034, t.t_b4 | t.t_38 << 16 | t.t_10c << 24);
+	ddrc_write(ch, n, 0x038, t.t_110 | t.u5 << 16);
+	ddrc_write(ch, n, 0x05c, t.t_34 | t.t_4c << 16);
+	ddrc_write(ch, n, 0x060, t.t_b0 | t.t_7c << 8 | t.t_40 << 16);
+	ddrc_write(ch, n, 0x064, t.t_118 | t.t_3c << 8);
+	ddrc_write(ch, n, 0x078, 0x00556262);
+	ddrc_write(ch, n, 0x080, 0);
+
+	ddrc_rmw(ch, n, 0xd00, ~BIT(0), BIT(0));
+	ddrc_rmw(ch, n, 0xd04, 0xffff0000, t.t_ac | t.t_78 << 8);
+	ddrc_rmw(ch, n, 0xd08, 0xffff0000, t.t_11c | t.t_74 << 8);
+	ddrc_write(ch, n, 0xd0c, 0x00400005);
+
+	ddrc_write(ch, n, 0x580, 0x03000217 | t.t_d8 << 16);
+	ddrc_write(ch, n, 0x584, 0x00070303);
+	ddrc_write(ch, n, 0x588, 0x00180017 | t.t_d8 << 8);
+	ddrc_write(ch, n, 0x590, 0x10080411);
+	ddrc_write(ch, n, 0x594, 0x040c000f);
+	ddrc_write(ch, n, 0x5a0, 0x00020202);
+	ddrc_write(ch, n, 0x5a4, 0x00000201);
+	ddrc_write(ch, n, 0x5a8, 0x001c0003);
+	ddrc_write(ch, n, 0x5ac, 0x005800a0);
+	ddrc_write(ch, n, 0x5b0, 0x00000097);
+	ddrc_write(ch, n, 0x5b8, 0x00000147);
+
+	ddrc_rmw(ch, n, 0x600, 0x7fff0000, t.t_c0);
+	ddrc_rmw(ch, n, 0x604, 0xf000f000, t.t_f0 | t.t_f0 << 16);
+	ddrc_rmw(ch, n, 0x608, 0x0000ffff, t.t_94 << 16 | t.t_114 << 24);
+	ddrc_rmw(ch, n, 0x650, 0xfffff000, t.t_50);
+
+	ddrc_write(ch, n, 0x800, t.t_e0 | t.t_108 << 16);
+	ddrc_write(ch, n, 0x804, 0x00000100 | t.t_70 << 20);
+	ddrc_write(ch, n, 0x808, t.t_6c);
+	ddrc_write(ch, n, 0xa80, 0x00001f74);
+	ddrc_write(ch, n, 0xb00, 0x07c0c3e2);
+	ddrc_write(ch, n, 0xb04, 0x1024100a);
+	ddrc_write(ch, n, 0xb08, 0x00000033);
+	ddrc_write(ch, n, 0xb80, 0x00170000);
+}
+
+/*
+ * The refresh windows the memory needs, which the controller keeps in the
+ * quarter rate domain of the first frequency point rather than per point.
+ */
+static void mctl_refresh_init(const struct dram_para *para, unsigned int ch)
+{
+	unsigned int freq = mctl_ddrc_freq(para, 0) / 4;
+	u32 lo = (mctl_ns_to_clk(2000000, freq) >> 10) + 1;
+	u32 hi = (mctl_ns_to_clk(2000, freq) >> 10) + 1;
+
+	clrsetbits_le32(MCTL_BASE(ch) + MCTL_REFRESH, ~MCTL_REFRESH_KEEP,
+			(lo & 0xffff) | hi << 16 | MCTL_REFRESH_ENABLE);
+
+	clrbits_le32(MCTL_BASE(ch) + MCTL_OPERATION, BIT(0));
+}
+
+static void addrmap_write(unsigned int ch, unsigned int n, u32 val)
+{
+	writel(val, MCTL_ADDRMAP(ch) + MCTL_ADDRMAP_REG(n));
+}
+
+/*
+ * Which address bit selects what, worked out from how the memory turned
+ * out to be built.  The first column bits are left as they come out of
+ * reset, and the rank bit is dealt with elsewhere.
+ */
+static bool mctl_addrmap_init(const struct dram_para *para, unsigned int ch,
+			      const struct dram_config *config)
+{
+	unsigned int bank = PARA1_BANK_CODE(para->para1);
+	unsigned int width = PARA2_WIDTH_BITS(para->para2);
+	unsigned int col = config->cols;
+	unsigned int rank = config->ranks;
+	unsigned int spread = rank + bank + col;
+	unsigned int row_base = spread - 6;
+	unsigned int bank_group, rank_row;
+
+	if (rank != 2) {
+		debug("DRAM: no address map for %u ranks\n", rank);
 		return false;
 	}
 
-	for (n = 0; n < MCTL_DDRC_COUNT; n++)
-		for (i = 0; i < ARRAY_SIZE(mctl_ddrc_lpddr5_1800); i++)
-			writel(table[i].val,
-			       MCTL_DDRC_BASE(ch, n) + table[i].off);
+	bank_group = col - 3 + rank;
+	rank_row = rank + width;
+
+	addrmap_write(ch, 1, (spread + 8) |
+			     MCTL_ADDRMAP_UNUSED_6BIT << 8);
+	addrmap_write(ch, 3, bank_group | bank_group << 8 |
+			     MCTL_ADDRMAP_UNUSED_6BIT << 16);
+	addrmap_write(ch, 4, 1 | 1 << 8);
+	addrmap_write(ch, 5, rank | rank << 8 | rank << 16 |
+			     MCTL_ADDRMAP_UNUSED_5BIT << 24);
+	addrmap_write(ch, 6, rank << 8 | rank << 16 | rank << 24);
+	addrmap_write(ch, 7, rank_row | rank_row << 8 |
+			     MCTL_ADDRMAP_UNUSED_5BIT << 16 |
+			     MCTL_ADDRMAP_UNUSED_5BIT << 24);
+	addrmap_write(ch, 8, row_base * 0x01010101);
+	addrmap_write(ch, 9, row_base * 0x01010101);
+	addrmap_write(ch, 10, row_base * 0x01010101);
+	addrmap_write(ch, 11, row_base | row_base << 8);
+	addrmap_write(ch, 12, 3);
+
+	mctl_write(ch, MCTL_UNK_220, MCTL_UNK_220_LPDDR5);
+	mctl_write(ch, MCTL_UNK_224, 0);
 
 	return true;
+}
+
+/*
+ * Program every frequency point the board uses, each with the timings that
+ * suit the rate it runs at, and then how the memory is addressed.
+ */
+static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch,
+			   const struct dram_config *config)
+{
+	unsigned int points = para->tpr13 & TPR13_TRAIN_ALL_PSTATES ?
+			      MCTL_DDRC_COUNT : 1;
+	unsigned int n;
+
+	for (n = 0; n < points; n++)
+		mctl_ddrc_bank_init(para, ch, n);
+
+	mctl_refresh_init(para, ch);
+
+	return mctl_addrmap_init(para, ch, config);
 }
 
 /*
@@ -558,6 +772,7 @@ static const struct dram_para para = {
 	.dx_dri		= CONFIG_DRAM_SUNXI_DX_DRI,
 	.ca_dri		= CONFIG_DRAM_SUNXI_CA_DRI,
 	.odt_en		= CONFIG_DRAM_SUNXI_ODT_EN,
+	.para1		= CONFIG_DRAM_SUNXI_PARA1,
 	.para2		= CONFIG_DRAM_SUNXI_PARA2,
 	.mr1		= CONFIG_DRAM_SUNXI_MR1,
 	.mr2		= CONFIG_DRAM_SUNXI_MR2,
@@ -578,12 +793,59 @@ static const struct dram_para para = {
 	.tpr13		= CONFIG_DRAM_SUNXI_TPR13,
 };
 
+/*
+ * How much memory the board turned out to have, from what it says it is
+ * made of.  The controller addresses it in units the width of the bus, so
+ * the address bits add up first and the size follows from them.
+ */
+static unsigned long mctl_dram_size(const struct dram_para *para,
+				    const struct dram_config *config)
+{
+	unsigned int bits, shift;
+	unsigned long size;
+
+	bits = config->cols + config->rows + PARA1_BANK_CODE(para->para1) +
+	       config->ranks + PARA2_WIDTH_BITS(para->para2);
+
+	if (!PARA2_TYPE(para->para2))
+		shift = bits - 0x12;
+	else if (!(para->tpr13 & TPR13_TWO_CHANNELS))
+		shift = bits - 0x13;
+	else
+		shift = bits - 0x12;
+
+	size = 1UL << shift;
+
+	/* Parts that are three quarters populated say so. */
+	if ((para->tpr13 & TPR13_THREE_QUARTER_DENSITY) &&
+	    PARA2_SIZE_CACHE(para->para2) != 2)
+		size = size * 3 / 4;
+
+	return size << 20;
+}
+
 unsigned long sunxi_dram_init(void)
 {
-	struct dram_config config = { };
+	struct dram_config config = {
+		.cols		= PARA1_COLUMNS(para.para1),
+		.rows		= PARA1_ROWS(para.para1),
+		.ranks		= PARA1_RANKS(para.para1),
+		.bus_full_width	= !!(para.para2 & PARA2_BUS_FULL_WIDTH),
+	};
+
+	/*
+	 * What the board says it has is where to start looking; what answers
+	 * when the memory is written and read back is what it really has.
+	 */
+	mctl_auto_detect_rank_width(&para, &config);
+	mctl_auto_detect_dram_size(&para, &config);
 
 	if (!mctl_core_init(&para, &config))
 		return 0;
 
-	return mctl_calc_size(&config);
+	debug("DRAM: %u columns, %u rows, %u ranks, %u bit bus\n",
+	      config.cols, config.rows, config.ranks,
+	      config.bus_full_width ? 32 : 16);
+
+	return mctl_dram_size(&para, &config);
 }

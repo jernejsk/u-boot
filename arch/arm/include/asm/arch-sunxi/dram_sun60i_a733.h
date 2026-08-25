@@ -46,17 +46,43 @@
 #define MCTL_CHANNEL_STRIDE		0x400000
 #define MCTL_BASE(ch)			((uintptr_t)0x0a110000 + \
 					 (ch) * MCTL_CHANNEL_STRIDE)
+/*
+ * The controller keeps one set of timing registers per frequency point,
+ * not one per channel half: bank n holds what the memory needs at the rate
+ * that point runs at.
+ */
 #define MCTL_DDRC_COUNT			4
 #define MCTL_DDRC_STRIDE		0x100000
 #define MCTL_DDRC_BASE(ch, n)		((uintptr_t)0x0a100000 + \
 					 (ch) * MCTL_CHANNEL_STRIDE + \
 					 (n) * MCTL_DDRC_STRIDE)
 
+/*
+ * How the memory is addressed: one block per channel, shared by the banks.
+ * These are the DesignWare address map registers, numbered as Synopsys
+ * numbers them, and a byte of 0x1f or 0x3f means the address bit that field
+ * would select is not used.
+ */
+#define MCTL_ADDRMAP(ch)		((uintptr_t)0x0a130000 + \
+					 (ch) * MCTL_CHANNEL_STRIDE)
+#define MCTL_ADDRMAP_REG(n)		((n) * 4)
+#define MCTL_ADDRMAP_UNUSED_5BIT	0x1f
+#define MCTL_ADDRMAP_UNUSED_6BIT	0x3f
+
+
 /* Controller registers, by what they do rather than by their number. */
 #define MCTL_UNK_010			0x010
 #define MCTL_UNK_180			0x180
 #define MCTL_UNK_18c			0x18c
 #define MCTL_UNK_208			0x208
+#define MCTL_UNK_220			0x220
+#define MCTL_UNK_220_LPDDR5		0x0a090e01
+#define MCTL_UNK_224			0x224
+
+/* The refresh windows, kept in the quarter rate domain of the first point. */
+#define MCTL_REFRESH			0xd00
+#define MCTL_REFRESH_ENABLE		BIT(30)
+#define MCTL_REFRESH_KEEP		0xfc00e000
 #define MCTL_UNK_280			0x280
 #define MCTL_UNK_288			0x288
 #define MCTL_UNK_300			0x300
@@ -172,9 +198,21 @@
 /* The PHY trains one register table per frequency point. */
 #define PHY_PSTATE_COUNT		4
 
+/* PARA1 says how the memory is laid out. */
+#define PARA1_COLUMNS(x)		((x) & 0xf)
+#define PARA1_ROWS(x)			(((x) >> 4) & 0xff)
+#define PARA1_BANK_CODE(x)		(((x) >> 12) & 3)
+#define PARA1_RANKS(x)			(((x) >> 14) & 3)
+
 /* PARA2 says how the memory is populated. */
 #define PARA2_DUAL_RANK			BIT(0)
 #define PARA2_BUS_FULL_WIDTH		BIT(12)
+#define PARA2_WIDTH_BITS(x)		(((x) >> 12) & 0xf)
+#define PARA2_TYPE(x)			((x) & 0xf)
+#define PARA2_SIZE_CACHE(x)		(((x) >> 30) & 3)
+
+/* TPR13 says a few things about how large the memory is. */
+#define TPR13_THREE_QUARTER_DENSITY	0x70000
 
 /* What the board's own parameters ask for. */
 #define TPR13_TRAIN_ALL_PSTATES		BIT(2)
@@ -195,6 +233,7 @@ struct dram_para {
 	u32			dx_dri;
 	u32			ca_dri;
 	u32			odt_en;
+	u32			para1;
 	u32			para2;
 	u32			mr1;
 	u32			mr2;

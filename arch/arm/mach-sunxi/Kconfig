@@ -138,6 +138,14 @@ config DRAM_SUNXI_MR16
 	help
 	  MR16 value from vendor DRAM settings.
 
+config DRAM_SUNXI_PARA1
+	hex "DRAM PARA1 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  PARA1 value from vendor DRAM settings.  It says how many rows,
+	  columns and banks the memory has.
+
 config DRAM_SUNXI_PARA2
 	hex "DRAM PARA2 parameter"
 	depends on DRAM_SUN60I_A733
