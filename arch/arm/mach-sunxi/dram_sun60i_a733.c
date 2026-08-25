@@ -852,11 +852,16 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 			return true;
 
 		if (mail == PHY_TRAINING_STREAM) {
-			u32 index, count, arg;
+			u32 count, arg;
 
-			if (!mctl_phy_get_mail(&index) ||
-			    !mctl_phy_get_mail(&count))
+			/*
+			 * One word follows, holding both what the firmware
+			 * wants to say and how many values come with it.
+			 */
+			if (!mctl_phy_get_mail(&count))
 				return false;
+
+			count &= 0xffff;
 
 			while (count--)
 				if (!mctl_phy_get_mail(&arg))
@@ -1144,12 +1149,11 @@ unsigned long sunxi_dram_init(void)
 	};
 
 	/*
-	 * What the board says it has is where to start looking; what answers
-	 * when the memory is written and read back is what it really has.
+	 * The board's own parameters are taken as given.  Probing for the
+	 * geometry means bringing the memory up in configurations the
+	 * address map has no encoding for, which this controller does not
+	 * take kindly to.
 	 */
-	mctl_auto_detect_rank_width(&para, &config);
-	mctl_auto_detect_dram_size(&para, &config);
-
 	if (!mctl_core_init(&para, &config))
 		return 0;
 
