@@ -179,7 +179,7 @@ static bool mctl_com_init_channel(const struct dram_para *para,
 
 	mctl_rmw(ch, MCTL_UNK_010, 0xfffffeff, 0x00000001);
 	mctl_rmw(ch, MCTL_UNK_18c, 0xffffffc0, 0);
-	mctl_rmw(ch, MCTL_PORT_CTL, 0xffffff00, 0x00000800);
+	mctl_rmw(ch, MCTL_PORT_CTL, 0xffffff00, MCTL_PORT_CTL_HOLD);
 	mctl_rmw(ch, MCTL_UNK_508, 0xffff7fff, 0xc0000000);
 	mctl_rmw(ch, MCTL_UNK_280, 0xdfffffff, 0x80000000);
 	mctl_rmw(ch, MCTL_UNK_288, 0xffffffff, 0x00000001);
@@ -808,6 +808,41 @@ static bool mctl_train_pstate(const struct dram_para *para,
  * tighten the turnaround times the controller was programmed with.  Without
  * that it keeps the conservative ones, which costs margin but works.
  */
+/*
+ * The training left the controller with refresh and power down held off.
+ * One update cycle lifts that, and the controller then has to report that
+ * it is running normally again before anything may use the memory.
+ */
+static void mctl_exit_training(unsigned int ch)
+{
+	mctl_write(ch, MCTL_TRIGGER, 0);
+	mctl_rmw(ch, MCTL_OPERATION, 0xffffffff, MCTL_OPERATION_EXIT_TRAINING);
+	mctl_rmw(ch, MCTL_OPERATION, 0xffffffff, MCTL_OPERATION_UNK_5);
+	mctl_write(ch, MCTL_TRIGGER, MCTL_TRIGGER_GO);
+	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_TRIGGER_DONE),
+			      MCTL_TRIGGER_DONE_FLAG, MCTL_TRIGGER_DONE_FLAG);
+	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_OPERATION_DONE),
+			      MCTL_OPERATION_DONE_FLAG,
+			      MCTL_OPERATION_DONE_FLAG);
+	udelay(50);
+
+	setbits_le32(CCU_DRAM_GATE, CCU_DRAM_GATE_ENABLE);
+	udelay(2000);
+
+	mctl_write(ch, MCTL_TRIGGER, 0);
+	mctl_rmw(ch, MCTL_OPERATION, (u32)~MCTL_OPERATION_UNK_5, 0);
+	mctl_rmw(ch, MCTL_PORT_CTL, (u32)~MCTL_PORT_CTL_HOLD, 0);
+	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS),
+			      MCTL_STATUS_NORMAL_MASK, MCTL_STATUS_NORMAL);
+	udelay(50);
+
+	mctl_rmw(ch, MCTL_OPERATION, (u32)~BIT(0), 0);
+	mctl_write(ch, MCTL_TRIGGER, MCTL_TRIGGER_GO);
+	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_TRIGGER_DONE),
+			      MCTL_TRIGGER_DONE_FLAG, MCTL_TRIGGER_DONE_FLAG);
+	udelay(2);
+}
+
 static void mctl_post_train(const struct dram_para *para,
 			    const struct dram_config *config)
 {
@@ -815,6 +850,8 @@ static void mctl_post_train(const struct dram_para *para,
 	unsigned int ch, n;
 
 	for (ch = 0; ch < (two_channels ? MCTL_CHANNEL_COUNT : 1); ch++) {
+		mctl_exit_training(ch);
+
 		mctl_write(ch, MCTL_TRIGGER, 0);
 		mctl_write(ch, MCTL_UNK_208, 0);
 		mctl_rmw(ch, MCTL_OPERATION, 0xffffffff,

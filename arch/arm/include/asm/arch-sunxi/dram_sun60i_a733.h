@@ -72,7 +72,17 @@
 
 /* Controller registers, by what they do rather than by their number. */
 #define MCTL_UNK_010			0x010
+
+/*
+ * The controller's own view of what it is doing.  Normal operation with
+ * neither self refresh nor power down held is what the DRAM has to be in
+ * before anything may use it.
+ */
+#define MCTL_STATUS			0x014
+#define MCTL_STATUS_NORMAL_MASK		0x33
+#define MCTL_STATUS_NORMAL		0x01
 #define MCTL_PORT_CTL			0x180
+#define MCTL_PORT_CTL_HOLD		BIT(11)
 #define MCTL_PORT_CTL_OPEN		0x11
 #define MCTL_UNK_18c			0x18c
 #define MCTL_UNK_208			0x208
@@ -93,6 +103,10 @@
 #define MCTL_UNK_508			0x508
 #define MCTL_OPERATION			0x510
 #define MCTL_OPERATION_RESUME		BIT(14)
+#define MCTL_OPERATION_UNK_5		BIT(5)
+#define MCTL_OPERATION_EXIT_TRAINING	(BIT(12) | BIT(0))
+#define MCTL_OPERATION_DONE		0x514
+#define MCTL_OPERATION_DONE_FLAG	BIT(0)
 #define MCTL_UNK_518			0x518
 #define MCTL_QUASI_DYNAMIC_GATE		0xb84
 #define MCTL_QUASI_DYNAMIC_OPEN		BIT(0)
