@@ -164,11 +164,16 @@ static bool mctl_sys_init(const struct dram_para *para,
 		val |= DRAM_CCU_TYPE_LPDDR5;
 	clrsetbits_le32(DRAM_CCU_TYPE, 3, val);
 
-	for (i = 0; i < DRAM_CCU_CLK_COUNT; i++) {
+	for (i = 0; i < DRAM_CCU_UNK_000_COUNT; i++)
+		writel(DRAM_CCU_UNK_000_VALUE, DRAM_CCU_UNK_000(i));
+
+	writel(DRAM_CCU_UNK_02C_VALUE, DRAM_CCU_UNK_02C);
+
+	for (i = 0; i < MCTL_CHANNEL_COUNT; i++) {
 		writel(DRAM_CCU_CLK_ENABLE, DRAM_CCU_CLK(i));
 		writel(DRAM_CCU_CLK_RELEASE, DRAM_CCU_CLK(i));
+		writel(DRAM_CCU_CLK_LIMIT_VALUE, DRAM_CCU_CLK_LIMIT(i));
 	}
-	writel(DRAM_CCU_CLK_LAST, DRAM_CCU_CLK(DRAM_CCU_CLK_COUNT - 1));
 
 	setbits_le32(CCU_DRAM_GATE, CCU_DRAM_GATE_ENABLE);
 	udelay(10);

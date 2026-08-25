@@ -30,11 +30,19 @@
 #define DRAM_CCU_TYPE			(DRAM_CCU_BASE + 0x014)
 #define DRAM_CCU_TYPE_LPDDR5		BIT(0)
 #define DRAM_CCU_TYPE_TWO_CHANNELS	BIT(1)
-#define DRAM_CCU_CLK(n)			(DRAM_CCU_BASE + 0x21c + (n) * 4)
-#define DRAM_CCU_CLK_COUNT		4
+/* Four of these, holding the same thing, one per half of each channel. */
+#define DRAM_CCU_UNK_000(n)		(DRAM_CCU_BASE + (n) * 4)
+#define DRAM_CCU_UNK_000_COUNT		4
+#define DRAM_CCU_UNK_000_VALUE		0x800009f4
+#define DRAM_CCU_UNK_02C		(DRAM_CCU_BASE + 0x02c)
+#define DRAM_CCU_UNK_02C_VALUE		0x00003e00
+
+/* A pair per channel: the clock itself, then what it is allowed to do. */
+#define DRAM_CCU_CLK(ch)		(DRAM_CCU_BASE + 0x21c + (ch) * 8)
+#define DRAM_CCU_CLK_LIMIT(ch)		(DRAM_CCU_CLK(ch) + 4)
 #define DRAM_CCU_CLK_ENABLE		0x103
 #define DRAM_CCU_CLK_RELEASE		0x107
-#define DRAM_CCU_CLK_LAST		0x13ff
+#define DRAM_CCU_CLK_LIMIT_VALUE	0x13ff
 #define DRAM_CCU_AXI_PORT_ENABLE	(BIT(4) | BIT(0))
 
 /* The one bit the SoC's own clock controller holds over the DRAM. */
