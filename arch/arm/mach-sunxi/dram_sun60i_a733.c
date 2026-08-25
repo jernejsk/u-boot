@@ -20,7 +20,7 @@
 #include <linux/string.h>
 
 /* How long the firmware may take before we call the training failed. */
-#define PHY_TRAIN_TIMEOUT_US		1000000
+#define PHY_TRAIN_TIMEOUT_US		10000000
 
 /* The training firmware, built into the SPL. */
 extern const u8 a733_phy_imem[];
@@ -690,21 +690,40 @@ static u16 mctl_msg_dram_freq(const struct dram_para *para, unsigned int pstate)
 }
 
 /* Which chip selects are populated, and how wide the memory is. */
-/* A bit per chip select, one byte per channel half. */
 static u16 mctl_msg_cs_present(const struct dram_para *para)
 {
-	u16 ranks = para->para2 & PARA2_DUAL_RANK ? 3 : 1;
+	if (para->para2 & PARA2_DUAL_RANK)
+		return para->para2 & PARA2_BUS_FULL_WIDTH ? 0x310 : 0x110;
 
-	if (para->para2 & PARA2_BUS_FULL_WIDTH)
-		return ranks | ranks << 8;
+	return para->para2 & PARA2_BUS_FULL_WIDTH ? 0x320 : 0x120;
+}
 
-	return ranks;
+static u16 mctl_msg_channels(const struct dram_para *para)
+{
+	if (!(para->tpr13 & TPR13_TWO_CHANNELS))
+		return 0;
+
+	return para->para2 & PARA2_BUS_FULL_WIDTH ? 3 : 1;
+}
+
+static u16 mctl_msg_ranks_flag(const struct dram_para *para)
+{
+	return para->para2 & PARA2_DUAL_RANK ? 2 : 1;
 }
 
 /* A mode register value goes to both ranks, so write it into both bytes. */
 static void msg_write_mr(u16 *block, u32 off, u32 value)
 {
 	u16 both = (value & 0xff) | ((value & 0xff) << 8);
+
+	msg_write(block, off, both);
+	msg_write(block, off + 2, both);
+}
+
+/* MR17 carries a different value for each rank. */
+static void msg_write_mr17(u16 *block, u32 off, u32 value)
+{
+	u16 both = value | value << 8 | 0x2800;
 
 	msg_write(block, off, both);
 	msg_write(block, off + 2, both);
@@ -732,7 +751,7 @@ static void mctl_msg_write_mode_registers(u16 *block,
 	msg_write_mr(block, MSG_VREF_BASE + 0x04, para->mr14);
 
 	msg_write_mr(block, MSG_MR_TAIL, para->mr16);
-	msg_write_mr(block, MSG_MR_TAIL + 0x04, para->mr17 | 0x2800);
+	msg_write_mr17(block, MSG_MR_TAIL + 0x04, para->mr17);
 	msg_write(block, MSG_MR_TAIL + 0x08, 0x1c1c);
 	msg_write(block, MSG_MR_TAIL + 0x0a, 0x1010);
 	msg_write(block, MSG_MR_TAIL + 0x0c, 0x0202);
@@ -785,20 +804,36 @@ static bool mctl_phy_write_message_block(const struct dram_para *para,
 	msg_write(block, MSG_HDT_CTRL, MSG_HDT_CTRL_QUIET);
 	msg_write(block, MSG_PHY_CFG, 2);
 	msg_write(block, MSG_UNK_010, (para->tpr10 >> 16) & 0x1fff);
-	msg_write(block, MSG_ACSM_START,
-		  MSG_ACSM_START_BASE + pstate * MSG_ACSM_PSTATE_STRIDE);
-	msg_write(block, MSG_ACSM_END,
-		  MSG_ACSM_END_BASE + pstate * MSG_ACSM_PSTATE_STRIDE);
+	msg_write(block, MSG_X16_PRESENT, para->tpr10 & BIT(31) ? 0xf : 0);
+	msg_write(block, MSG_CS_PRESENT, mctl_msg_cs_present(para));
+	msg_write(block, MSG_MISC, para->tpr13 & TPR13_TWO_CHANNELS ?
+				   0x1000 : 0);
+	msg_write(block, MSG_CHANNELS, mctl_msg_channels(para));
+
+	mctl_msg_write_mode_registers(block, para);
+
 	msg_write(block, MSG_UNK_0ca, MSG_UNK_0ca_VALUE);
 	msg_write(block, MSG_UNK_0cc, MSG_UNK_0ca_VALUE);
 	msg_write(block, MSG_TRAIN_2D, mctl_msg_train_2d(para, pstate));
+	msg_write(block, MSG_UNK_0e8, MSG_UNK_0e8_VALUE);
 	msg_write(block, MSG_UNK_0ea, MSG_UNK_0ea_VALUE);
-	msg_write(block, MSG_UNK_100, MSG_UNK_100_VALUE);
-	msg_write(block, MSG_X16_PRESENT, para->tpr10 & BIT(31) ? 0xf : 0);
-	msg_write(block, MSG_CS_PRESENT, mctl_msg_cs_present(para));
-	msg_write(block, MSG_MISC, para->tpr13 & BIT(6) ? 0x1000 : 0);
 
-	mctl_msg_write_mode_registers(block, para);
+	if (para->tpr13 & TPR13_TRAIN_ALL_PSTATES) {
+		msg_write(block, MSG_ACSM_START, MSG_ACSM_START_BASE +
+			  pstate * MSG_ACSM_PSTATE_STRIDE);
+		msg_write(block, MSG_ACSM_END, MSG_ACSM_END_BASE +
+			  pstate * MSG_ACSM_PSTATE_STRIDE);
+	}
+
+	msg_write(block, MSG_UNK_100, MSG_UNK_100_VALUE);
+	msg_write(block, MSG_UNK_102,
+		  (mctl_msg_ranks_flag(para) * 4 - 1) << 8);
+	msg_write(block, MSG_UNK_104, mctl_msg_ranks_flag(para) * 4 - 5);
+	msg_write(block, MSG_UNK_408, 0x0500);
+	msg_write(block, MSG_UNK_424, 0x715d);
+	msg_write(block, MSG_UNK_426, 0x00ce);
+	msg_write(block, MSG_UNK_43a, 4);
+	msg_write(block, MSG_UNK_45a, 4);
 
 	for (i = 0; i < tail; i += 2)
 		msg_write(block, PHY_DMEM_STATIC_TAIL + i,
@@ -862,6 +897,8 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 	unsigned long tmo = timer_get_us() + PHY_TRAIN_TIMEOUT_US;
 	u32 mail;
 
+	/* Each point may take seconds; the clock restarts with every mail. */
+
 	mctl_phy_sram_owner(true);
 
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_HELD);
@@ -873,6 +910,8 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 	phy_write(PHY_MICRO_RESET, 1);
 
 	while (timer_get_us() < tmo) {
+		tmo = timer_get_us() + PHY_TRAIN_TIMEOUT_US;
+
 		if (!mctl_phy_get_mail(&mail)) {
 			debug("DRAM: pstate %u training did not answer\n",
 			      pstate);

@@ -340,9 +340,9 @@
  * Where the firmware finds the command sequences it drives the memory
  * with, one block per frequency point.
  */
-#define MSG_ACSM_START			0x00e
+#define MSG_ACSM_START			0x0f0
 #define MSG_ACSM_START_BASE		0x0058
-#define MSG_ACSM_END			0x0f0
+#define MSG_ACSM_END			0x0f2
 #define MSG_ACSM_END_BASE		0x0287
 #define MSG_ACSM_PSTATE_STRIDE		0x400
 #define MSG_UNK_010			0x010
@@ -350,13 +350,23 @@
 #define MSG_UNK_0cc			0x0cc
 #define MSG_UNK_0ca_VALUE		0x6060
 #define MSG_TRAIN_2D			0x0ce
+#define MSG_UNK_0e8			0x0e8
+#define MSG_UNK_0e8_VALUE		0x002e
 #define MSG_UNK_0ea			0x0ea
 #define MSG_UNK_0ea_VALUE		0x0050
 #define MSG_UNK_100			0x100
 #define MSG_UNK_100_VALUE		0x0f01
+#define MSG_UNK_102			0x102
+#define MSG_UNK_104			0x104
+#define MSG_UNK_408			0x408
+#define MSG_UNK_424			0x424
+#define MSG_UNK_426			0x426
+#define MSG_UNK_43a			0x43a
+#define MSG_UNK_45a			0x45a
 #define MSG_X16_PRESENT			0x01c
 #define MSG_CS_PRESENT			0x024
-#define MSG_MISC			0x040
+#define MSG_MISC			0x03e
+#define MSG_CHANNELS			0x040
 #define MSG_MR_BASE			0x05a
 #define MSG_VREF_BASE			0x076
 #define MSG_MR_TAIL			0x07e
