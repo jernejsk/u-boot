@@ -1530,8 +1530,8 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		phy_write(a + 0x05c, 0x0000);
 		phy_write(a + 0x05e, 0x0000);
 		phy_write(a + 0x066, 0x0000);
-		phy_write(a + 0x09c, 0x0033);
-		phy_write(a + 0x09e, 0x0033);
+		phy_write(a + 0x09c, vref);
+		phy_write(a + 0x09e, vref);
 		phy_write(a + 0x0a0, vref);
 		phy_write(a + 0x0a2, vref);
 
