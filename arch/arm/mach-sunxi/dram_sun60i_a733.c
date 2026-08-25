@@ -1102,6 +1102,17 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		phy_write(d + 0x152, 0x0001);
 		phy_write(d + 0x156, 0x0001);
 		phy_write(d + 0x168, 0xfede);
+		phy_write(d + 0x172, 0x0001);
+		phy_write(d + 0x174, 0x0002);
+		phy_write(d + 0x17c, 0x00cf);
+		phy_write(d + 0x17e, 0x0400);
+		phy_write(d + 0x192, 0x7e7e);
+		phy_write(d + 0x194, 0xf821);
+		phy_write(d + 0x196, 0xb647);
+		phy_write(d + 0x198, 0x0f00);
+		phy_write(d + 0x19a, 0x0800);
+		phy_write(d + 0x1d2, 0x0040);
+		phy_write(d + 0x202, 0x0039);
 	}
 	phy_write(PHY_MASTER_BASE + 0x09a, 0x0000);
 
