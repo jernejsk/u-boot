@@ -1,0 +1,214 @@
+/* SPDX-License-Identifier: GPL-2.0+ */
+/*
+ * A733 DRAM controller and DesignWare LPDDR5 PHY definitions.
+ *
+ * (C) Copyright 2026 Jernej Skrabec <jernej.skrabec@gmail.com>
+ *
+ * The PHY is a Synopsys design trained by firmware running on the PHY's own
+ * microcontroller.  Its registers are 16 bit wide and sit two bytes apart, so
+ * a Synopsys register number becomes a CPU address by doubling it.
+ */
+
+#ifndef _SUNXI_DRAM_SUN60I_A733_H
+#define _SUNXI_DRAM_SUN60I_A733_H
+
+#include <linux/bitops.h>
+#include <linux/types.h>
+
+/* Clock and reset of the whole DRAM subsystem. */
+#define DRAM_CCU_BASE			((uintptr_t)0x0a020000)
+#define DRAM_CCU_CFG			(DRAM_CCU_BASE + 0x010)
+#define DRAM_CCU_CFG_ONE_CHANNEL	0x2208
+#define DRAM_CCU_CFG_TWO_CHANNELS	0x2728
+#define DRAM_CCU_CFG_RESET_PHY		BIT(2)
+#define DRAM_CCU_CFG_RESET_PHY_2CH	(BIT(4) | BIT(2))
+#define DRAM_CCU_CFG_RESET_CTL		BIT(1)
+#define DRAM_CCU_CFG_RESET_RELEASE	(BIT(1) | BIT(0))
+#define DRAM_CCU_TYPE			(DRAM_CCU_BASE + 0x014)
+#define DRAM_CCU_TYPE_LPDDR5		BIT(0)
+#define DRAM_CCU_TYPE_TWO_CHANNELS	BIT(1)
+#define DRAM_CCU_CLK(n)			(DRAM_CCU_BASE + 0x21c + (n) * 4)
+#define DRAM_CCU_CLK_COUNT		4
+#define DRAM_CCU_CLK_ENABLE		0x103
+#define DRAM_CCU_CLK_RELEASE		0x107
+#define DRAM_CCU_CLK_LAST		0x13ff
+#define DRAM_CCU_AXI_PORT_ENABLE	(BIT(4) | BIT(0))
+
+/* The one bit the SoC's own clock controller holds over the DRAM. */
+#define CCU_DRAM_GATE			((uintptr_t)0x07010250)
+#define CCU_DRAM_GATE_ENABLE		BIT(0)
+
+/*
+ * Synopsys uMCTL2.  Each channel has a control block and four instances of
+ * the timing registers, spread through its own 4 MB window.
+ */
+#define MCTL_CHANNEL_COUNT		2
+#define MCTL_CHANNEL_STRIDE		0x400000
+#define MCTL_BASE(ch)			((uintptr_t)0x0a110000 + \
+					 (ch) * MCTL_CHANNEL_STRIDE)
+#define MCTL_DDRC_COUNT			4
+#define MCTL_DDRC_STRIDE		0x100000
+#define MCTL_DDRC_BASE(ch, n)		((uintptr_t)0x0a100000 + \
+					 (ch) * MCTL_CHANNEL_STRIDE + \
+					 (n) * MCTL_DDRC_STRIDE)
+
+/* Controller registers, by what they do rather than by their number. */
+#define MCTL_UNK_010			0x010
+#define MCTL_UNK_180			0x180
+#define MCTL_UNK_18c			0x18c
+#define MCTL_UNK_208			0x208
+#define MCTL_UNK_280			0x280
+#define MCTL_UNK_288			0x288
+#define MCTL_UNK_300			0x300
+#define MCTL_UNK_308			0x308
+#define MCTL_UNK_380			0x380
+#define MCTL_UNK_500			0x500
+#define MCTL_UNK_508			0x508
+#define MCTL_OPERATION			0x510
+#define MCTL_UNK_518			0x518
+#define MCTL_QUASI_DYNAMIC_GATE		0xb84
+#define MCTL_QUASI_DYNAMIC_OPEN		BIT(0)
+#define MCTL_TRIGGER			0xc80
+#define MCTL_TRIGGER_GO			1
+#define MCTL_TRIGGER_DONE		0xc84
+#define MCTL_TRIGGER_DONE_FLAG		BIT(0)
+#define MCTL_BUS_WIDTH			0xc9c
+#define MCTL_BUS_WIDTH_FULL		0x303
+#define MCTL_BUS_WIDTH_HALF		1
+
+/* Each timing instance is opened for programming through this. */
+#define MCTL_DDRC_ENABLE		0xc00
+#define MCTL_DDRC_ENABLE_ALL		0xff
+
+/*
+ * What the controller is told to do while the DRAM is being initialised:
+ * hand over the mode registers, then let the DRAM come up.
+ */
+#define MCTL_OPERATION_IDLE		0x00010015
+#define MCTL_OPERATION_WRITE_MR		0x00010004
+#define MCTL_OPERATION_START		0x00010014
+
+/*
+ * The PHY's registers are numbered the way Synopsys numbers them, and each
+ * 16 bit register occupies two bytes of address space.
+ */
+#define PHY_BASE			((uintptr_t)0x0a900000)
+#define PHY_REG(regnum)			(PHY_BASE + ((regnum) << 1))
+
+/* Blocks within the PHY, by CPU address. */
+#define PHY_DBYTE_BASE			((uintptr_t)0x0a920000)
+#define PHY_DBYTE_STRIDE		0x2000
+#define PHY_DBYTE(lane)			(PHY_DBYTE_BASE + (lane) * PHY_DBYTE_STRIDE)
+#define PHY_DBYTE_COUNT			4
+#define PHY_MASTER_BASE			((uintptr_t)0x0a940000)
+#define PHY_MSGBLOCK_BASE		((uintptr_t)0x0a960120)
+#define PHY_MSGBLOCK_STRIDE		0x2000
+#define PHY_IMEM_BASE			((uintptr_t)0x0a9a0000)
+#define PHY_IMEM_SIZE			0x10000
+/* The message block sits in the PHY's data memory, right after the code. */
+#define PHY_DMEM_BASE			((uintptr_t)0x0a9b0000)
+#define PHY_DMEM_SIZE			0x10000
+#define PHY_DMEM_STATIC_TAIL		0x46a
+#define PHY_ACSM_BASE			((uintptr_t)0x0aa40000)
+#define PHY_ACSM_MR_COMMANDS		(PHY_ACSM_BASE + 0x1ad0)
+#define PHY_PPGC_BASE			((uintptr_t)0x0aa80000)
+
+/*
+ * APBONLY: the mailbox the training firmware talks through, and the switch
+ * that decides whether the APB bus or the microcontroller owns the PHY's
+ * instruction memory.
+ */
+#define PHY_APBONLY_BASE		((uintptr_t)0x0aaa0000)
+#define PHY_MICRO_CONT_MUX_SEL		(PHY_APBONLY_BASE + 0x000)
+#define PHY_MICRO_CONT_MUX_SEL_APB	0
+#define PHY_MICRO_CONT_MUX_SEL_UC	1
+#define PHY_UCT_WRITE_PROT		(PHY_APBONLY_BASE + 0x008)
+#define PHY_UCT_WRITE_PROT_MAIL_READY	BIT(0)
+#define PHY_MICRO_RESET			(PHY_APBONLY_BASE + 0x066)
+#define PHY_DCT_WRITE_PROT		(PHY_APBONLY_BASE + 0x062)
+#define PHY_DCT_WRITE_PROT_ACK		BIT(0)
+#define PHY_UCT_WRITE_ONLY_SHADOW	(PHY_APBONLY_BASE + 0x064)
+#define PHY_UCT_DAT_WRITE_ONLY_SHADOW	(PHY_APBONLY_BASE + 0x068)
+#define PHY_MICRO_RUN			(PHY_APBONLY_BASE + 0x132)
+
+/*
+ * Where the training firmware looks for the board's description.  Offsets
+ * are from the start of the PHY's data memory.
+ */
+#define MSG_SEQUENCE_CTRL		0x004
+#define MSG_DRAM_FREQ			0x006
+#define MSG_PLL_BYPASS			0x008
+#define MSG_DRAM_TYPE			0x00a
+#define MSG_TCK				0x010
+/*
+ * How talkative the training firmware is.  Silenced, it sends one mail at
+ * the end of a frequency point; lowered, it narrates, and every remark has
+ * to be collected and acknowledged.
+ */
+#define MSG_HDT_CTRL			0x012
+#define MSG_HDT_CTRL_QUIET		0xff
+#define MSG_PHY_CFG			0x016
+#define MSG_X16_PRESENT			0x01c
+#define MSG_CS_PRESENT			0x024
+#define MSG_MISC			0x040
+#define MSG_MR_BASE			0x05a
+#define MSG_VREF_BASE			0x076
+#define MSG_MR_TAIL			0x07e
+#define MSG_TRAIN_2D			0x0ce
+#define MSG_ACSM_POINTER		0x0f0
+#define MSG_RANK_COUNT			0x102
+
+/* What the firmware is told to do with a frequency point. */
+#define MSG_SEQUENCE_SINGLE_POINT	0x30
+
+/*
+ * What the firmware has to say.  It reports progress as it goes, so only
+ * these two end a frequency point.
+ */
+#define PHY_TRAINING_COMPLETE		7
+#define PHY_TRAINING_FAILED		0xff
+
+/* The PHY trains one register table per frequency point. */
+#define PHY_PSTATE_COUNT		4
+
+/* What the board's own parameters ask for. */
+#define TPR13_TRAIN_ALL_PSTATES		BIT(2)
+#define TPR13_TWO_CHANNELS		BIT(6)
+#define TPR10_SKIP_MODE_REGISTERS	BIT(29)
+
+/* The type number a board's own parameters use for the memory fitted. */
+enum sunxi_dram_type {
+	SUNXI_DRAM_TYPE_LPDDR4X = 8,
+	SUNXI_DRAM_TYPE_LPDDR5,
+};
+
+/* What a board says about its DRAM.  Only what this driver reads is named. */
+struct dram_para {
+	enum sunxi_dram_type	type;
+	u32			clk;
+	u32			dx_odt;
+	u32			dx_dri;
+	u32			ca_dri;
+	u32			odt_en;
+	u32			mr3;
+	u32			mr11;
+	u32			mr12;
+	u32			mr14;
+	u32			mr17;
+	u32			tpr0;
+	u32			tpr2;
+	u32			tpr3;
+	u32			tpr6;
+	u32			tpr10;
+	u32			tpr13;
+};
+
+/* How the memory turned out to be wired, as the shared helpers describe it. */
+struct dram_config {
+	u8	cols;
+	u8	rows;
+	u8	ranks;
+	u8	bus_full_width;
+};
+
+#endif /* _SUNXI_DRAM_SUN60I_A733_H */

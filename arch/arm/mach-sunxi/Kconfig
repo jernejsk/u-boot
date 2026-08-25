@@ -62,7 +62,33 @@ config DRAM_SUN55I_A523
 	help
 	  Select this DRAM controller driver for A523/T527 SoCs.
 
-if DRAM_SUN50I_H616 || DRAM_SUN50I_A133 || DRAM_SUN55I_A523
+config DRAM_SUN60I_A733
+	bool
+	help
+	  Select this DRAM controller driver for A733 SoCs.  Its PHY is
+	  trained by firmware running on the PHY itself, so this driver
+	  loads that firmware and drives the mailbox rather than doing the
+	  training in software.
+
+config SUNXI_DRAM_A733_PHY_FIRMWARE
+	string "Path to the A733 PHY training firmware"
+	depends on DRAM_SUN60I_A733
+	help
+	  The A733's DRAM PHY trains itself with firmware that runs on the
+	  PHY's own microcontroller, and that firmware has to be built into
+	  the SPL.  It is not distributed with U-Boot: give the path to an
+	  image here and it is included at build time.
+
+config SUNXI_DRAM_A733_MSGBLOCK_TAIL
+	string "Path to the A733 PHY message block tail"
+	depends on DRAM_SUN60I_A733
+	help
+	  The last part of what the training firmware is told is the same on
+	  every board, and like the firmware itself it is not distributed
+	  with U-Boot.  Give the path to it here.
+
+if DRAM_SUN50I_H616 || DRAM_SUN50I_A133 || DRAM_SUN55I_A523 || \
+   DRAM_SUN60I_A733
 config DRAM_SUNXI_DX_ODT
 	hex "DRAM DX ODT parameter"
 	help
@@ -92,38 +118,50 @@ config DRAM_SUNXI_PARA0
 
 config DRAM_SUNXI_MR11
 	hex "DRAM MR11 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR11 value from vendor DRAM settings.
 
 config DRAM_SUNXI_MR12
 	hex "DRAM MR12 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR12 value from vendor DRAM settings.
 
 config DRAM_SUNXI_MR13
 	hex "DRAM MR13 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR13 value from vendor DRAM settings.
 
 config DRAM_SUNXI_MR14
 	hex "DRAM MR14 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR14 value from vendor DRAM settings.
 
 config DRAM_SUNXI_MR22
 	hex "DRAM MR22 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR22 value from vendor DRAM settings.
+
+config DRAM_SUNXI_MR3
+	hex "LPDDR5 MR3 value"
+	depends on DRAM_SUN60I_A733
+	help
+	  MR3 value from vendor DRAM settings.
+
+config DRAM_SUNXI_MR17
+	hex "LPDDR5 MR17 value"
+	depends on DRAM_SUN60I_A733
+	help
+	  MR17 value from vendor DRAM settings.
 
 config DRAM_SUNXI_TPR0
 	hex "DRAM TPR0 parameter"
@@ -174,7 +212,7 @@ config DRAM_SUNXI_TPR12
 
 config DRAM_SUNXI_TPR13
 	hex "DRAM TPR13 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  TPR13 value from vendor DRAM settings.
