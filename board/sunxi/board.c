@@ -626,7 +626,7 @@ void sunxi_board_init(void)
 
 		/* The bucks regulate cleanly only with this mode bit kept,
 		 * and the voltage table writes strip it. */
-		for (k = 0x12; k <= 0x1a; k++)
+		for (k = 0x13; k <= 0x1a; k++)
 			pmic_bus_setbits(k, BIT(7));
 	}
 #endif
