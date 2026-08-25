@@ -156,9 +156,15 @@ static bool mctl_sys_init(const struct dram_para *para,
 	clrbits_le32(DRAM_CCU_CFG, BIT(4) | BIT(2));
 	clrbits_le32(DRAM_CCU_CFG, BIT(5) | BIT(3));
 
+	/*
+	 * The controller only takes its channel settings while its cores
+	 * are held, so they go in with the low bits still clear and the
+	 * cores are let go once everything is in place.
+	 */
 	val = channels == 2 ? DRAM_CCU_CFG_TWO_CHANNELS
 			    : DRAM_CCU_CFG_ONE_CHANNEL;
-	clrsetbits_le32(DRAM_CCU_CFG, ~DRAM_CCU_CFG_CHANNELS_MASK, val);
+	clrsetbits_le32(DRAM_CCU_CFG, ~DRAM_CCU_CFG_CHANNELS_MASK,
+			val & ~DRAM_CCU_CFG_CORES);
 
 	val = 0;
 	if (channels == 2)
@@ -198,6 +204,14 @@ static void mctl_sys_release_reset(const struct dram_para *para)
 	udelay(1);
 	setbits_le32(DRAM_CCU_CFG, DRAM_CCU_CFG_RESET_RELEASE);
 	udelay(1);
+}
+
+/* Let the configured cores run, in the order the hardware wants. */
+static void mctl_sys_release_cores(void)
+{
+	setbits_le32(DRAM_CCU_CFG, BIT(4) | BIT(2));
+	setbits_le32(DRAM_CCU_CFG, BIT(1));
+	setbits_le32(DRAM_CCU_CFG, BIT(1) | BIT(0));
 }
 
 static void mctl_write(unsigned int ch, u32 off, u32 val)
@@ -1878,6 +1892,7 @@ bool mctl_core_init(const struct dram_para *para,
 		return false;
 
 	/* The controller cores only start once this lets them go. */
+	mctl_sys_release_cores();
 	mctl_sys_release_reset(para);
 
 	for (i = 0; i < mctl_channels(para); i++)

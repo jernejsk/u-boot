@@ -23,6 +23,8 @@
 #define DRAM_CCU_CFG_PREPARE		0x100
 #define DRAM_CCU_CFG_PREPARE2		0x2600
 #define DRAM_CCU_CFG_CHANNELS_MASK	0xffffc0c0
+/* The bits that let the controller cores out of reset. */
+#define DRAM_CCU_CFG_CORES		0x17
 #define DRAM_CCU_CFG_CORE_RESET		BIT(2)
 #define DRAM_CCU_CFG_CORE_RESET_2CH	(BIT(4) | BIT(2))
 #define DRAM_CCU_CFG_RESET_CTL		BIT(1)
