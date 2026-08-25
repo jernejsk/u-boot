@@ -766,11 +766,6 @@ static u16 mctl_msg_channels(const struct dram_para *para)
 	return para->para2 & PARA2_BUS_FULL_WIDTH ? 3 : 1;
 }
 
-static u16 mctl_msg_ranks_flag(const struct dram_para *para)
-{
-	return para->para2 & PARA2_DUAL_RANK ? 2 : 1;
-}
-
 /* A mode register value goes to both ranks, so write it into both bytes. */
 static void msg_write_mr(u16 *block, u32 off, u32 value)
 {
@@ -838,6 +833,11 @@ static u16 mctl_msg_train_2d(const struct dram_para *para, unsigned int pstate)
 	return para->tpr13 & TPR13_TRAIN_ALL_PSTATES ? 1 : 0;
 }
 
+static unsigned int mctl_msg_write_latency(const struct dram_para *para)
+{
+	return para->tpr10 & BIT(31) ? 14 : 13;
+}
+
 static bool mctl_phy_write_message_block(const struct dram_para *para,
 					 const struct dram_config *config,
 					 unsigned int pstate)
@@ -887,9 +887,9 @@ static bool mctl_phy_write_message_block(const struct dram_para *para,
 	}
 
 	msg_write(block, MSG_UNK_100, MSG_UNK_100_VALUE);
-	msg_write(block, MSG_UNK_102,
-		  (mctl_msg_ranks_flag(para) * 4 - 1) << 8);
-	msg_write(block, MSG_UNK_104, mctl_msg_ranks_flag(para) * 4 - 5);
+	/* Both are counted from the write latency the memory runs with. */
+	msg_write(block, MSG_UNK_102, (mctl_msg_write_latency(para) * 4 - 1) << 8);
+	msg_write(block, MSG_UNK_104, mctl_msg_write_latency(para) * 4 - 5);
 	msg_write(block, MSG_UNK_408, 0x0500);
 	msg_write(block, MSG_UNK_424, 0x715d);
 	msg_write(block, MSG_UNK_426, 0x00ce);
@@ -900,11 +900,6 @@ static bool mctl_phy_write_message_block(const struct dram_para *para,
 		msg_write(block, PHY_DMEM_STATIC_TAIL + i,
 			  a733_msgblock_tail[i] |
 			  (a733_msgblock_tail[i + 1] << 8));
-
-	/* The firmware's own data follows the message block. */
-	for (i = 0; i < (size_t)(a733_dmem_extra_end - a733_dmem_extra); i += 2)
-		msg_write(block, PHY_DMEM_STATIC_TAIL + tail + i,
-			  a733_dmem_extra[i] | (a733_dmem_extra[i + 1] << 8));
 
 	msg_flush(block);
 
