@@ -921,6 +921,7 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 	uintptr_t acsm = PHY_ACSM(pstate) + PHY_ACSM_MRW;
 	u16 settle = mctl_ns_to_clk(PHY_SEQ_SETTLE_NS, freq);
 
+	phy_write(PHY_MASTER_BASE + 0x000, 0x0002);
 	phy_write(PHY_MASTER_BASE + 0x004, 0x0002);
 	phy_write(PHY_MASTER_BASE + 0x098, 0x6823);
 	phy_write(PHY_MASTER_BASE + 0x09a, 0x0000);
