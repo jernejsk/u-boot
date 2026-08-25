@@ -621,9 +621,14 @@ void sunxi_board_init(void)
 	power_failed |= axp_set_dcdc7(CONFIG_AXP_DCDC7_VOLT);
 #endif
 #ifdef CONFIG_AXP318W_POWER
-	/* The DRAM rails regulate cleanly only with this mode bit kept. */
-	pmic_bus_setbits(0x17, BIT(7));
-	pmic_bus_setbits(0x18, BIT(7));
+	{
+		int k;
+
+		/* The bucks regulate cleanly only with this mode bit kept,
+		 * and the voltage table writes strip it. */
+		for (k = 0x12; k <= 0x1a; k++)
+			pmic_bus_setbits(k, BIT(7));
+	}
 #endif
 
 #ifdef CONFIG_AXP_ALDO1_VOLT

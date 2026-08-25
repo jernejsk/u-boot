@@ -903,6 +903,7 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 
 	mctl_phy_sram_owner(true);
 
+
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_HELD);
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_STALLED);
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_GO);
@@ -989,6 +990,7 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 				   unsigned int pstate)
 {
 	unsigned int freq = mctl_msg_dram_freq(para, pstate) / 2;
+	unsigned int i;
 	const struct phy_clk_band *band = mctl_phy_clk_band_for(freq);
 	uintptr_t acsm = PHY_ACSM(pstate) + PHY_ACSM_MRW;
 	u16 settle = mctl_ns_to_clk(PHY_SEQ_SETTLE_NS, freq);
@@ -999,6 +1001,108 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 	phy_write(PHY_MASTER_BASE + 0x004, 0x0002);
 	phy_write(PHY_MASTER_BASE + 0x098,
 		  mctl_msg_dram_freq(para, pstate) - 5);
+
+	/* How hard the command bus drives, and what the memory compares
+	 * against when it samples it. */
+	for (i = 0; i < PHY_DBYTE_COUNT; i++) {
+		uintptr_t a = PHY_DBYTE(i);
+		u32 dri = (para->dx_dri >> (i * 8)) & 0xff;
+		u32 odt = ((para->dx_odt >> (i * 8)) << 8) & 0xf00;
+		u32 vref = (para->tpr6 >> 8) & 0x7f;
+		unsigned int j;
+
+		for (j = 0; j < 4; j++)
+			phy_write(a + 0x070 + j * 2, 0x0003);
+		for (j = 0; j < 3; j++)
+			phy_write(a + 0x078 + j * 2, 0x0005);
+
+		phy_write(a + 0x080, dri | dri << 8);
+		phy_write(a + 0x084, dri | dri << 8);
+		phy_write(a + 0x088, dri | dri << 8);
+		phy_write(a + 0x08a, dri | dri << 8);
+		phy_write(a + 0x090, odt);
+		phy_write(a + 0x094, odt);
+		phy_write(a + 0x096, odt);
+		phy_write(a + 0x098, 0x0800);
+		phy_write(a + 0x09a, 0x0800);
+		phy_write(a + 0x0a0, vref);
+		phy_write(a + 0x0a2, vref);
+		phy_write(a + 0x0ac, 0x0004);
+
+		for (j = 0; j < 4; j++)
+			phy_write(a + 0x0b4 + j * 2, 0x0266);
+		for (j = 0; j < 8; j++)
+			phy_write(a + 0x0bc + j * 2, 0x0366);
+		phy_write(a + 0x0cc, 0x0002);
+		phy_write(a + 0x0ce, 0x0002);
+		for (j = 0; j < 8; j++)
+			phy_write(a + 0x0d0 + j * 2, 0x001f);
+
+		phy_write(a + 0x0e0, 0x7694);
+		phy_write(a + 0x0e2, 0x7400);
+		phy_write(a + 0x0ea, 0x0003);
+		phy_write(a + 0x12a, 0x00aa);
+		phy_write(a + 0x12e, 0x07ff);
+		phy_write(a + 0x14a, 0x0001);
+		phy_write(a + 0x154, 0x0800);
+		phy_write(a + 0x15a, 0x0002);
+		phy_write(a + 0x15c, 0x001f);
+		phy_write(a + 0x160, 0x0004);
+		phy_write(a + 0x162, 0x0180);
+		phy_write(a + 0x16a, 0x0001);
+		phy_write(a + 0x172, 0x0001);
+		phy_write(a + 0x174, 0x0001);
+		phy_write(a + 0x17c, 0x0001);
+		phy_write(a + 0x1aa, 0x006a);
+		phy_write(a + 0x1ac, 0x0058);
+		phy_write(a + 0x1ae, 0x0300);
+		phy_write(a + 0x1b0, 0x1f80);
+		phy_write(a + 0x1b2, 0x009c);
+		phy_write(a + 0x1b4, 0x1200);
+		phy_write(a + 0x1be, 0x006b);
+		phy_write(a + 0x1c0, 0x0400);
+		phy_write(a + 0x1c4, 0x0294);
+		phy_write(a + 0x1d2, vref);
+		phy_write(a + 0x1d6, 0x0040);
+	}
+
+	/* The data byte lanes carry their own copy of the same story. */
+	for (i = 0; i < PHY_VREF_COUNT; i++) {
+		uintptr_t d = PHY_MSGBLOCK_BLOCK_BASE + i * PHY_MSGBLOCK_STRIDE;
+		u32 dri = para->dx_dri & 0xff;
+		u32 odt = para->dx_odt & 0xff;
+		u32 vref = (para->tpr6 >> 8) & 0x7f;
+		unsigned int j;
+
+		phy_write(d + 0x000, 0x0006);
+		phy_write(d + 0x002, 0x003a);
+		phy_write(d + 0x004, 0x0040);
+		phy_write(d + 0x00a, 0x0266);
+		phy_write(d + 0x00c, 0x0266);
+		phy_write(d + 0x010, 0x0002);
+		phy_write(d + 0x070, 0x0003);
+		phy_write(d + 0x072, 0x0003);
+		phy_write(d + 0x074, 0x0003);
+		phy_write(d + 0x078, 0x0005);
+		phy_write(d + 0x080, dri | dri << 8);
+		phy_write(d + 0x082, dri | dri << 8);
+		phy_write(d + 0x084, odt | odt << 8);
+		phy_write(d + 0x086, odt | odt << 8);
+		phy_write(d + 0x090, 0x0c00);
+		phy_write(d + 0x092, 0x0c00);
+		for (j = 0; j < 4; j++)
+			phy_write(d + 0x0a0 + j * 2, vref);
+		phy_write(d + 0x0c0, 0x0003);
+
+		phy_write(d + 0x108, 0x0001);
+		phy_write(d + 0x10e, 0x00aa);
+		phy_write(d + 0x146, 0x0800);
+		phy_write(d + 0x14e, 0x0007);
+		phy_write(d + 0x150, 0x0001);
+		phy_write(d + 0x152, 0x0001);
+		phy_write(d + 0x156, 0x0001);
+		phy_write(d + 0x168, 0xfede);
+	}
 	phy_write(PHY_MASTER_BASE + 0x09a, 0x0000);
 
 	phy_write(acsm + 0x00, 0x0000);
@@ -1041,15 +1145,18 @@ static void mctl_phy_dfi_pstate(const struct dram_para *para,
 		mctl_write(ch, MCTL_TRIGGER, MCTL_TRIGGER_GO);
 	}
 
-	clrbits_le32(CCU_DRAM0_CLK, 0x07000000);
-
 	if (para->tpr13 & TPR13_TRAIN_ALL_PSTATES)
 		div = (para->tpr2 >> (pstate * 8)) & 0x1f;
 	else
 		div = CCU_DRAM0_CLK_DIV_DEFAULT;
 
-	clrsetbits_le32(CCU_DRAM0_CLK, 0x1f, div);
-	setbits_le32(CCU_DRAM0_CLK, CCU_DRAM0_CLK_PREPARE);
+	/*
+	 * The register reads back what the clock runs with, not what was
+	 * last written, so the divider and the bit that makes it take
+	 * effect have to go in together.
+	 */
+	clrsetbits_le32(CCU_DRAM0_CLK, 0x0700001f,
+			div | CCU_DRAM0_CLK_PREPARE);
 	udelay(1000);
 }
 
