@@ -18,9 +18,9 @@
 /* Clock and reset of the whole DRAM subsystem. */
 /* What the chip glue has to say about the memory. */
 #define SYS_CFG_DRAM_CTL		((uintptr_t)0x03000160)
-#define SYS_CFG_DRAM_CTL_ON		BIT(8)
+#define SYS_CFG_DRAM_CTL_ON		(BIT(8) | BIT(13))
 #define SYS_CFG_DRAM_SEL		((uintptr_t)0x03000168)
-#define SYS_CFG_DRAM_SEL_HANDOVER	0xff
+#define SYS_CFG_DRAM_SEL_HANDOVER	(0xff000000 | 0xff)
 
 /* The system side of the memory's supply of clocks. */
 #define SYS_DRAM_GATE			((uintptr_t)0x07010250)
@@ -179,7 +179,7 @@
 #define MCTL_DFI_MISC			0x510
 #define MCTL_DFI_MISC_INIT		BIT(0)
 #define MCTL_DFI_MISC_START		BIT(12)
-#define MCTL_DFI_MISC_TRAINED		BIT(5)
+#define MCTL_DFI_MISC_REQUEST		BIT(5)
 #define MCTL_DFI_STATUS			0x514
 #define MCTL_DFI_STATUS_READY		BIT(0)
 #define MCTL_PORT_CTL_TRAINING		BIT(11)
@@ -225,7 +225,7 @@
 #define NSI_BASE			((uintptr_t)0x02020000)
 #define NSI_MASTER_PORT(n)		(NSI_BASE + 0x3a04 + (n) * 0x200)
 #define NSI_MASTER_PORT_COUNT		5
-#define NSI_MASTER_PORT_ALL		0xffffffff
+#define NSI_MASTER_PORT_ALL		0x0000ffff
 #define NSI_QOS_READ			(NSI_BASE + 0x4490)
 #define NSI_QOS_READ_VALUE		0x10102010
 #define NSI_QOS_WRITE			(NSI_BASE + 0x4694)
@@ -242,7 +242,7 @@
 /* Where the processor's own traffic enters the DRAM controller. */
 #define AXI2HIF_BASE			((uintptr_t)0x0a030000)
 #define AXI2HIF_ENABLE			(AXI2HIF_BASE + 0x008)
-#define AXI2HIF_ENABLE_BOTH		3
+#define AXI2HIF_ENABLE_BOTH		2
 #define AXI2HIF_PORT			(AXI2HIF_BASE + 0x018)
 #define AXI2HIF_PORT_OPEN		0x8002
 #define AXI2HIF_PORT_MASK		(AXI2HIF_BASE + 0x068)
@@ -272,6 +272,19 @@
 #define PHY_MASTER_PLL			0x094
 #define PHY_MASTER_DFI_CLK		0x096
 #define PHY_MASTER_CHANNELS		0x0a2
+/*
+ * The band the PHY runs on once training is over.  The firmware leaves the
+ * PHY on the band the last point trained at, which is not the one mission
+ * mode uses, so the rate has to be put back by hand before the interface is
+ * brought up.
+ */
+#define PHY_MASTER_RATE			0x098
+#define PHY_MASTER_MISSION_PLL		0x0e3e
+#define PHY_MASTER_MISSION_DFI_CLK	0x0e3e
+#define PHY_MASTER_MISSION_RATE		0x280b
+#define PHY_MASTER_PLL_CTRL		0x0b4
+#define PHY_MASTER_PLL_CTRL2		0x0b6
+#define PHY_MASTER_MISSION_PLL_CTRL	0x1062
 #define PHY_MASTER_CHANNELS_TWO		3
 #define PHY_MASTER_CHANNELS_ONE		1
 
@@ -325,6 +338,11 @@
 #define PHY_ACSM_MR_COMMANDS		(PHY_ACSM_BASE + 0x1ad0)
 #define PHY_PPGC_BASE			((uintptr_t)0x0aa80000)
 #define PHY_ACSM_RAM			((uintptr_t)0x0a9e0000)
+#define PHY_ACSM_RAM_BLOCKS		9
+#define PHY_ACSM_RAM_STRIDE		0x200
+
+/* The window the firmware leaves its per lane results in. */
+#define PHY_DBYTE_MAILBOX		((uintptr_t)0x0a982000)
 
 /* A register in a block the vendor code otherwise never touches. */
 #define PHY_UNK_AA2_1FE			0x11fe
