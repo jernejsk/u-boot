@@ -75,24 +75,34 @@
  * update bit rather than taking it from a plain write.
  */
 #define CCU_NSI_CLK			((uintptr_t)0x02002580)
-/* Update, then source CCIPLL with a divide by six, gated and running. */
 #define CCU_CLK_UPDATE			BIT(27)
-#define CCU_CLK_SRC_CCIPLL		(3 << 24)
-#define CCU_CLK_SRC_PERI0_800M		(1 << 24)
+#define CCU_CLK_UPDATE_TIMEOUT		100000
+
+/*
+ * The two fabric clocks number their sources differently, so each gets its
+ * own names rather than sharing one set.
+ */
+#define CCU_NSI_CLK_SRC_PERI0_600M	(3 << 24)
+#define CCU_NSI_CLK_GATE		BIT(31)
+#define CCU_NSI_CLK_DEASSERT		BIT(30)
+/* Divide by six, for a hundred megahertz. */
 #define CCU_NSI_CLK_DIV			5
 #define CCU_NSI_CLK_SETUP		(CCU_CLK_UPDATE | CCU_NSI_CLK_DIV)
-#define CCU_NSI_CLK_SOURCE		(BIT(31) | CCU_CLK_UPDATE | \
-					 CCU_CLK_SRC_CCIPLL)
-#define CCU_NSI_CLK_RUN			(BIT(31) | BIT(30) | CCU_CLK_UPDATE | \
-					 CCU_CLK_SRC_CCIPLL)
-#define CCU_CLK_UPDATE_TIMEOUT		100000
+#define CCU_NSI_CLK_SOURCE		(CCU_NSI_CLK_GATE | CCU_CLK_UPDATE | \
+					 CCU_NSI_CLK_SRC_PERI0_600M)
+#define CCU_NSI_CLK_RUN			(CCU_NSI_CLK_GATE | \
+					 CCU_NSI_CLK_DEASSERT | \
+					 CCU_CLK_UPDATE | \
+					 CCU_NSI_CLK_SRC_PERI0_600M)
 #define CCU_NSI_BGR			((uintptr_t)0x02002584)
 #define CCU_NSI_BGR_GATE		BIT(0)
 #define CCU_NSI_BGR_RESET		BIT(16)
 #define CCU_MBUS_CLK			((uintptr_t)0x02002588)
 #define CCU_MBUS_CLK_UPDATE		BIT(27)
-#define CCU_MBUS_CLK_SOURCE		(BIT(31) | CCU_CLK_UPDATE | \
-					 CCU_CLK_SRC_PERI0_800M)
+#define CCU_MBUS_CLK_GATE		BIT(31)
+#define CCU_MBUS_CLK_SRC_PERI0_600M	(1 << 24)
+#define CCU_MBUS_CLK_SOURCE		(CCU_MBUS_CLK_GATE | CCU_CLK_UPDATE | \
+					 CCU_MBUS_CLK_SRC_PERI0_600M)
 #define CCU_PLL_CFG_LOCK		((uintptr_t)0x07010010)
 #define CCU_PLL_CFG_UNLOCK		0x04000000
 
