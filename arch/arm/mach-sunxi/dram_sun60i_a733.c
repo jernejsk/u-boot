@@ -3404,20 +3404,25 @@ static void mctl_post_train(const struct dram_para *para,
 
 	mctl_exit_training(channels);
 
-	for (ch = 0; ch < channels; ch++) {
+	/* Again every channel together, for the same reason. */
+	for (ch = 0; ch < channels; ch++)
 		mctl_write(ch, MCTL_PROGRAM, 0);
+	for (ch = 0; ch < channels; ch++)
 		mctl_write(ch, MCTL_UNK_208, 0);
+	for (ch = 0; ch < channels; ch++)
 		mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff,
 			 MCTL_DFI_MISC_FSP_ONE);
+	for (ch = 0; ch < channels; ch++)
 		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
 				      MCTL_PROGRAM_ACK_DONE, 0);
 
-		/* Close the window again, or the controller stays busy. */
+	/* Close the window again, or the controller stays busy. */
+	for (ch = 0; ch < channels; ch++)
 		mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
+	for (ch = 0; ch < channels; ch++)
 		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
 				      MCTL_PROGRAM_ACK_DONE,
 				      MCTL_PROGRAM_ACK_DONE);
-	}
 
 	if (two_channels) {
 		writel(NSI_DRAM_PORT_OPEN, NSI_DRAM_PORT);
