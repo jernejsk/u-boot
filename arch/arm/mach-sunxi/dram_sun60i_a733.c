@@ -3056,7 +3056,12 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 
 	/* Start the sequence and give the PHY its bus back. */
 	phy_write(PHY_SEQ_BASE + 0x1220, 0x0002);
+	/*
+	 * Pulse the impedance calibrator out of reset and start it: held in
+	 * reset it never works out the drive strengths the data lines need.
+	 */
 	phy_write(PHY_MASTER_BASE + 0x620, 0x0001);
+	phy_write(PHY_MASTER_BASE + 0x620, 0x0000);
 	phy_write(PHY_MASTER_BASE + 0x622, 0x0001);
 	phy_write(PHY_PPGC_BASE + 0x100, 0x0002);
 	phy_write(PHY_APBONLY_BASE + 0x006, 0x0000);
@@ -3066,12 +3071,13 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	 * switches the training needed are turned back off, and what mission
 	 * mode reads is put in place.
 	 */
+	phy_write(PHY_PPGC_BASE + 0x206, 0x0100);
+
 	for (i = 0; i < PHY_DBYTE_COUNT; i++) {
 		phy_write(PHY_DBYTE(i) + 0x01e, 0x0988);
 		phy_write(PHY_DBYTE(i) + 0x0ac, 0x0004);
 	}
 
-	phy_write(PHY_MASTER_BASE + 0x048, 0x00ff);
 	phy_write(PHY_MASTER_BASE + 0x054, 0x0000);
 	phy_write(PHY_MASTER_BASE + 0x176, 0xffff);
 	phy_write(PHY_MASTER_BASE + 0x178, 0xffff);
@@ -3333,6 +3339,7 @@ unsigned long sunxi_dram_init(void)
 	debug("DRAM: %u columns, %u rows, %u ranks, %u bit bus\n",
 	      config.cols, config.rows, config.ranks,
 	      config.bus_full_width ? 32 : 16);
+
 
 	return mctl_dram_size(&para, &config);
 }
