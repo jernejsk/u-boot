@@ -3108,6 +3108,7 @@ static void mctl_exit_training(unsigned int ch)
 	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
 	mctl_rmw(ch, MCTL_DFI_MISC, 0xffff3fff, 0);
 	mctl_rmw(ch, MCTL_UNK_008, 0xffffffe0, 0);
+	mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, MCTL_DFI_MISC_START);
 	mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, MCTL_DFI_MISC_REQUEST);
 	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
 	/*
