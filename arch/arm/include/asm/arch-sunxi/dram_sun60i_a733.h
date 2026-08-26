@@ -70,13 +70,19 @@
  * none of which the boot ROM leaves on.
  */
 #define CCU_DRAM_AUX0			((uintptr_t)0x02002580)
-#define CCU_DRAM_AUX0_VALUE		0xc3000005
+#define CCU_DRAM_AUX0_RECONFIG		0x08000005
+#define CCU_DRAM_AUX0_MODE		0x8b000000
+#define CCU_DRAM_AUX0_FINAL		0xcb000000
+#define CCU_DRAM_AUX_TRIGGER		BIT(27)
+#define CCU_DRAM_AUX_LOCK_TIMEOUT	100000
 #define CCU_DRAM_AUX1			((uintptr_t)0x02002584)
 #define CCU_DRAM_AUX1_GATE		BIT(0)
 #define CCU_DRAM_AUX1_RESET		BIT(16)
 #define CCU_DRAM_AUX2			((uintptr_t)0x02002588)
 #define CCU_DRAM_AUX2_PREPARE		0x08000000
-#define CCU_DRAM_AUX2_VALUE		0x81000000
+#define CCU_DRAM_AUX2_MODE		0x89000000
+#define CCU_PLL_CFG_LOCK		((uintptr_t)0x07010010)
+#define CCU_PLL_CFG_UNLOCK		0x04000000
 
 #define CCU_PLL_DDR			((uintptr_t)0x02002020)
 #define CCU_PLL_DDR_ENABLE		BIT(31)

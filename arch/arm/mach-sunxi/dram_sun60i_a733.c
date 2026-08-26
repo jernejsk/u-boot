@@ -97,9 +97,33 @@ static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch,
  * is off, the controller is held in reset, and the PHY has no clock at all,
  * which makes its registers hang the bus rather than answer.
  */
+/*
+ * The aux clock's mode bits do not take on a plain write: the config has
+ * to be unlocked first, and every change is handed to the PLL through a
+ * trigger bit which the hardware clears once it has locked on to it.
+ */
+static void mctl_aux_relock(uintptr_t reg, u32 clear, u32 set)
+{
+	int t;
+
+	clrsetbits_le32(reg, clear, set);
+
+	for (t = 0; t < CCU_DRAM_AUX_LOCK_TIMEOUT; t++) {
+		if (!(readl(reg) & CCU_DRAM_AUX_TRIGGER))
+			return;
+		udelay(1);
+	}
+
+	debug("DRAM: aux clock %lx did not lock\n", (unsigned long)reg);
+}
+
 static void mctl_sys_prologue(const struct dram_para *para)
 {
 	unsigned int n = para->clk / 24;
+
+	clrsetbits_le32(CCU_PLL_CFG_LOCK, 0x07000000, CCU_PLL_CFG_UNLOCK);
+	mctl_aux_relock(CCU_DRAM_AUX0, 0x8000001f, CCU_DRAM_AUX0_RECONFIG);
+	mctl_aux_relock(CCU_DRAM_AUX0, 0x07000000, CCU_DRAM_AUX0_MODE);
 
 	clrsetbits_le32(CCU_DRAM_AUX2, BIT(31), CCU_DRAM_AUX2_PREPARE);
 	clrbits_le32(CCU_DRAM_AUX1, CCU_DRAM_AUX1_GATE);
@@ -135,10 +159,10 @@ static void mctl_sys_prologue(const struct dram_para *para)
 	setbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_RESET);
 	setbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_GATE);
 
-	clrsetbits_le32(CCU_DRAM_AUX2, 0x0f000000, CCU_DRAM_AUX2_VALUE);
+	mctl_aux_relock(CCU_DRAM_AUX2, 0x07000000, CCU_DRAM_AUX2_MODE);
 	setbits_le32(CCU_DRAM_AUX1, CCU_DRAM_AUX1_RESET);
 	setbits_le32(CCU_DRAM_AUX1, CCU_DRAM_AUX1_GATE);
-	clrsetbits_le32(CCU_DRAM_AUX0, 0x0f00001f, CCU_DRAM_AUX0_VALUE);
+	mctl_aux_relock(CCU_DRAM_AUX0, 0x07000000, CCU_DRAM_AUX0_FINAL);
 
 	setbits_le32(CCU_DRAM0_CLK, CCU_DRAM0_CLK_RUN);
 	udelay(5);
