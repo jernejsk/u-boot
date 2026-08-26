@@ -416,6 +416,9 @@
  * instruction memory.
  */
 #define PHY_APBONLY_BASE		((uintptr_t)0x0aaa0000)
+/* Which of the sequencer's inputs the program is allowed to drive. */
+#define PHY_SEQUENCER_OVERRIDE		(PHY_APBONLY_BASE + 0x1ce)
+#define PHY_SEQUENCER_OVERRIDE_ON	0x0600
 /* Clocks for the microcontroller and for the sequencer it drives. */
 #define PHY_MICRO_CONT_MUX_SEL		(PHY_APBONLY_BASE + 0x000)
 #define PHY_MICRO_CONT_MUX_SEL_APB	0

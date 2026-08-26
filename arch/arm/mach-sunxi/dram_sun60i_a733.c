@@ -3158,6 +3158,12 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	mctl_phy_sram_owner(false);
 	udelay(1);
 
+	/*
+	 * Hand the sequencer the reins for the mission program.  Without
+	 * this the engine keeps whatever the firmware left it with.
+	 */
+	phy_write(PHY_SEQUENCER_OVERRIDE, PHY_SEQUENCER_OVERRIDE_ON);
+
 	phy_write(seq + 0x04, 0x0001);
 	phy_write(seq + 0x06, 0x0004);
 	phy_write(seq + 0x08, 0x0082);
@@ -3454,6 +3460,7 @@ bool mctl_core_init(const struct dram_para *para,
 
 	debug("post-train\n");
 	mctl_post_train(para, config);
+
 	debug("ports open\n");
 
 	return true;
