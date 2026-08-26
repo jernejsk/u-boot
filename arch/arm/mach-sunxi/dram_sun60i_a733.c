@@ -1026,13 +1026,13 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 	 */
 	phy_write(PHY_MICRO_CLK, PHY_MICRO_CLK_RUN);
 
-	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_HELD);
-	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_STALLED);
-	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_GO);
+	phy_write(PHY_MICRO_RESET, PHY_MICRO_RESET_HELD);
+	phy_write(PHY_MICRO_RESET, PHY_MICRO_RESET_STALLED);
+	phy_write(PHY_MICRO_RESET, PHY_MICRO_RESET_GO);
 
 	/* Open the mailbox before waiting on anything to arrive in it. */
 	phy_write(PHY_DCT_WRITE_PROT, PHY_DCT_WRITE_PROT_ACK);
-	phy_write(PHY_MICRO_RESET, 1);
+	phy_write(PHY_UCT_ACK, 1);
 
 	while (timer_get_us() < tmo) {
 		tmo = timer_get_us() + PHY_TRAIN_TIMEOUT_US;
@@ -1043,8 +1043,11 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 			return false;
 		}
 
-		if (mail == PHY_TRAINING_COMPLETE)
+		if (mail == PHY_TRAINING_COMPLETE) {
+			/* Park it, as a working board leaves it. */
+			phy_write(PHY_MICRO_RESET, PHY_MICRO_RESET_STALLED);
 			return true;
+		}
 
 		if (mail == PHY_TRAINING_STREAM) {
 			u32 count, arg;

@@ -425,7 +425,8 @@
 #define PHY_MICRO_CONT_MUX_SEL_UC	1
 #define PHY_UCT_WRITE_PROT		(PHY_APBONLY_BASE + 0x008)
 #define PHY_UCT_WRITE_PROT_MAIL_READY	BIT(0)
-#define PHY_MICRO_RESET			(PHY_APBONLY_BASE + 0x066)
+/* Told alongside the mailbox that its contents have been taken. */
+#define PHY_UCT_ACK			(PHY_APBONLY_BASE + 0x066)
 #define PHY_DCT_WRITE_PROT		(PHY_APBONLY_BASE + 0x062)
 #define PHY_DCT_WRITE_PROT_ACK		BIT(0)
 #define PHY_UCT_WRITE_ONLY_SHADOW	(PHY_APBONLY_BASE + 0x064)
@@ -434,10 +435,15 @@
  * Starting the training firmware: hold the microcontroller in reset and
  * stalled, let the reset go, then let it run.
  */
-#define PHY_MICRO_RUN			(PHY_APBONLY_BASE + 0x132)
-#define PHY_MICRO_RUN_HELD		9
-#define PHY_MICRO_RUN_STALLED		1
-#define PHY_MICRO_RUN_GO		0
+/*
+ * The microcontroller's reset.  Stepping it down through these three
+ * values is what starts the firmware; leaving it stalled is how a working
+ * board parks it once training is over.
+ */
+#define PHY_MICRO_RESET			(PHY_APBONLY_BASE + 0x132)
+#define PHY_MICRO_RESET_HELD		9
+#define PHY_MICRO_RESET_STALLED		1
+#define PHY_MICRO_RESET_GO		0
 
 /*
  * Where the training firmware looks for the board's description.  Offsets
