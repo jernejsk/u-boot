@@ -62,6 +62,19 @@ config DRAM_SUN55I_A523
 	help
 	  Select this DRAM controller driver for A523/T527 SoCs.
 
+config SUNXI_DRAM_VENDOR_LIB
+	bool "DIAGNOSTIC: use the vendor DRAM library instead of the driver"
+	depends on DRAM_SUN60I_A733
+	help
+	  Build the SPL 32 bit and call the vendor's prebuilt libdram
+	  init_DRAM() in place of this tree's DRAM driver.  This exists to
+	  tell a broken DRAM procedure apart from a broken SoC setup around
+	  it: the library is known-good code, so if memory comes up the
+	  fault is in the driver, and if it does not the fault is in what
+	  the SPL does before DRAM init.  Never enable this for a real
+	  build; the library is not redistributable and the resulting SPL
+	  is 32 bit.
+
 config DRAM_SUN60I_A733
 	bool
 	help
@@ -645,7 +658,7 @@ config MACH_SUN55I_A523
 
 config MACH_SUN60I_A733
 	bool "sun60i (Allwinner A733)"
-	select ARM64
+	select ARM64 if !SUNXI_DRAM_VENDOR_LIB
 	select SUNXI_GEN_NCAT2
 	select SUNXI_NEW_PINCTRL
 	select DRAM_SUN60I_A733

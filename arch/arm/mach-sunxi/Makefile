@@ -52,7 +52,19 @@ obj-$(CONFIG_DRAM_SUN50I_H616)	+= dram_timings/
 obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_sun50i_a133.o
 obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_timings/
 obj-$(CONFIG_MACH_SUN55I_A523)	+= dram_sun55i_a523.o dram_dw_helpers.o
+ifndef CONFIG_SUNXI_DRAM_VENDOR_LIB
 obj-$(CONFIG_DRAM_SUN60I_A733)	+= dram_sun60i_a733.o dram_sun60i_a733_fw.o dram_dw_helpers.o
+endif
+
+# DIAGNOSTIC: swap this tree's DRAM driver for the vendor's prebuilt one.
+ifdef CONFIG_SUNXI_DRAM_VENDOR_LIB
+obj-y += dram_vendor.o dram_vendor_lib.o
+VENDOR_LIBDRAM := /home/jernej/research/allwinner/sdk/a733/brandy/dramlib/sun60iw2p1/spl_libdram/libdram
+quiet_cmd_vendor_lib = COPY    $@
+      cmd_vendor_lib = cp $< $@
+$(obj)/dram_vendor_lib.o: $(VENDOR_LIBDRAM) FORCE
+	$(call if_changed,vendor_lib)
+endif
 # the firmware paths may be relative to the source or the build directory
 AFLAGS_dram_sun60i_a733_fw.o += -I$(srctree) -I$(objtree)
 obj-$(CONFIG_DRAM_SUN55I_A523)	+= dram_timings/
