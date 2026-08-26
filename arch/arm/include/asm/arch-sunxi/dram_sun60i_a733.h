@@ -338,16 +338,16 @@
 #define PHY_MASTER_CHANNELS_ONE		1
 
 /*
- * The block holding the message block the firmware reads, and the reference
- * voltage each half of the interface samples against.
+ * The address and command block: the reference voltage each half of the
+ * interface samples against lives here, alongside the command timing.
  */
-#define PHY_MSGBLOCK_BLOCK_BASE		((uintptr_t)0x0a960000)
+#define PHY_AC_BASE		((uintptr_t)0x0a960000)
 /*
  * Which pad of the byte lane carries which data bit.  The firmware
  * rewrites these while it trains, so what a trained PHY reads back is not
  * what it was given.
  */
-#define PHY_DQ_MAP_BASE			(PHY_MSGBLOCK_BLOCK_BASE + 0x120)
+#define PHY_DQ_MAP_BASE			(PHY_AC_BASE + 0x120)
 #define PHY_DQ_MAP(lane)		(PHY_DQ_MAP_BASE + (lane) * 0x2000)
 #define PHY_DQ_MAP_COUNT		7
 #define PHY_MSGBLOCK_STRIDE		0x2000
@@ -380,24 +380,29 @@
  * point, unlike the command banks beside it: each point rewrites it with
  * its own values.
  */
-#define PHY_SEQ_BASE			((uintptr_t)0x0aa20000)
-#define PHY_SEQ_CTRL			(PHY_SEQ_BASE + 0x1000)
+#define PHY_INITENG_BASE			((uintptr_t)0x0aa20000)
+#define PHY_INITENG_CTRL			(PHY_INITENG_BASE + 0x1000)
 /* The gap the memory needs before the sequencer may drive it again. */
-#define PHY_SEQ_SETTLE_NS		24
+#define PHY_INITENG_SETTLE_NS		24
 #define PHY_ACSM_MR_COMMANDS		(PHY_ACSM_BASE + 0x1ad0)
-#define PHY_PPGC_BASE			((uintptr_t)0x0aa80000)
+/* The debug and test block, which also gates the microcontroller's clocks. */
+#define PHY_DRTUB_BASE			((uintptr_t)0x0aa80000)
 
 /*
  * What the microcontroller inside the PHY runs on: bit 0 is its own
  * clock and bit 1 the one the registers around it answer from.  The
  * firmware needs both; once it has finished only the second is left on.
  */
-#define PHY_MICRO_CLK			(PHY_PPGC_BASE + 0x100)
+#define PHY_MICRO_CLK			(PHY_DRTUB_BASE + 0x100)
 #define PHY_MICRO_CLK_RUN		0x0003
 #define PHY_MICRO_CLK_OFF		0x0000
-#define PHY_ACSM_RAM			((uintptr_t)0x0a9e0000)
-#define PHY_ACSM_RAM_BLOCKS		9
-#define PHY_ACSM_RAM_STRIDE		0x200
+/*
+ * The pattern generator, which holds the command engine's instruction
+ * store: one block per entry the engine can be pointed at.
+ */
+#define PHY_PPGC_BASE			((uintptr_t)0x0a9e0000)
+#define PHY_PPGC_ACSM_BLOCKS		9
+#define PHY_PPGC_ACSM_STRIDE		0x200
 
 /* The window the firmware leaves its per lane results in. */
 #define PHY_DBYTE_MAILBOX		((uintptr_t)0x0a982000)
