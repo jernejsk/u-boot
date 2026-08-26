@@ -69,18 +69,30 @@
  * The DRAM subsystem hangs off its own PLL and a handful of fabric gates,
  * none of which the boot ROM leaves on.
  */
-#define CCU_DRAM_AUX0			((uintptr_t)0x02002580)
-#define CCU_DRAM_AUX0_RECONFIG		0x08000005
-#define CCU_DRAM_AUX0_MODE		0x8b000000
-#define CCU_DRAM_AUX0_FINAL		0xcb000000
-#define CCU_DRAM_AUX_TRIGGER		BIT(27)
-#define CCU_DRAM_AUX_LOCK_TIMEOUT	100000
-#define CCU_DRAM_AUX1			((uintptr_t)0x02002584)
-#define CCU_DRAM_AUX1_GATE		BIT(0)
-#define CCU_DRAM_AUX1_RESET		BIT(16)
-#define CCU_DRAM_AUX2			((uintptr_t)0x02002588)
-#define CCU_DRAM_AUX2_PREPARE		0x08000000
-#define CCU_DRAM_AUX2_MODE		0x89000000
+/*
+ * The fabric the memory traffic runs over, and the bus behind it.  Both
+ * pick a source and a divider, and both hand the choice over on the same
+ * update bit rather than taking it from a plain write.
+ */
+#define CCU_NSI_CLK			((uintptr_t)0x02002580)
+/* Update, then source CCIPLL with a divide by six, gated and running. */
+#define CCU_CLK_UPDATE			BIT(27)
+#define CCU_CLK_SRC_CCIPLL		(3 << 24)
+#define CCU_CLK_SRC_PERI0_800M		(1 << 24)
+#define CCU_NSI_CLK_DIV			5
+#define CCU_NSI_CLK_SETUP		(CCU_CLK_UPDATE | CCU_NSI_CLK_DIV)
+#define CCU_NSI_CLK_SOURCE		(BIT(31) | CCU_CLK_UPDATE | \
+					 CCU_CLK_SRC_CCIPLL)
+#define CCU_NSI_CLK_RUN			(BIT(31) | BIT(30) | CCU_CLK_UPDATE | \
+					 CCU_CLK_SRC_CCIPLL)
+#define CCU_CLK_UPDATE_TIMEOUT		100000
+#define CCU_NSI_BGR			((uintptr_t)0x02002584)
+#define CCU_NSI_BGR_GATE		BIT(0)
+#define CCU_NSI_BGR_RESET		BIT(16)
+#define CCU_MBUS_CLK			((uintptr_t)0x02002588)
+#define CCU_MBUS_CLK_UPDATE		BIT(27)
+#define CCU_MBUS_CLK_SOURCE		(BIT(31) | CCU_CLK_UPDATE | \
+					 CCU_CLK_SRC_PERI0_800M)
 #define CCU_PLL_CFG_LOCK		((uintptr_t)0x07010010)
 #define CCU_PLL_CFG_UNLOCK		0x04000000
 
