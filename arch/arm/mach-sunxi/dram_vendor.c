@@ -16,8 +16,12 @@
 #include <asm/io.h>
 #include <linux/string.h>
 #include <stdbool.h>
+#include <linux/compiler.h>
+#include <linux/delay.h>
 #include <configs/sunxi-common.h>
 #include <asm/arch/dram_sun60i_a733.h>
+#include <asm/arch/clock.h>
+#include <asm/arch/cpu.h>
 #include <init.h>
 #include <linux/types.h>
 
@@ -29,6 +33,8 @@ void mctl_sys_init(void *para);
  * The parameter block the vendor's own boot loader passes for this board,
  * taken verbatim so the library sees byte for byte what it expects.
  */
+static void raw_putc(char c);
+
 static u8 vendor_para[208] __aligned(8) = {
 	0x08, 0x07, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00,
 	0x0e, 0x0e, 0x0e, 0x0e, 0x0f, 0x0f, 0x0f, 0x0f,
@@ -70,7 +76,8 @@ int set_ddr_voltage_ext(int vol)
 
 void sunxi_smc_en_with_glitch_workaround(void)
 {
-	printf("[smc]");
+	raw_putc('S');
+	raw_putc('T');
 }
 
 /*
@@ -114,13 +121,18 @@ int __real___aeabi_idiv(int n, int d);
 extern char __bss_start[], __bss_end[], _start[];
 
 static unsigned int trace_udelay, trace_memcpy, trace_memset, trace_div;
-static bool trace_on;
+/*
+ * Non-zero initialised so it lands in .data rather than .bss: the flag has
+ * to be trustworthy before anything has cleared the BSS.
+ */
+static u32 trace_flag = 0x600df00d;
+#define TRACE_ARMED 0xa5a5a5a5
+#define trace_on (trace_flag == TRACE_ARMED)
 
 void __wrap_udelay(unsigned long us)
 {
-	if (trace_on && (++trace_udelay < 400 || trace_udelay % 256 == 0))
-		printf("[u%u c%u s%u]", trace_udelay, trace_memcpy,
-		       trace_memset);
+	if (trace_on && ++trace_udelay % 64 == 0)
+		raw_putc('u');
 	__real_udelay(us);
 }
 
@@ -132,29 +144,66 @@ void __wrap_udelay(unsigned long us)
 unsigned int __wrap___aeabi_uidiv(unsigned int n, unsigned int d)
 {
 	if (trace_on && ++trace_div % 64 == 0)
-		printf("[div%u %u/%u]", trace_div, n, d);
+		raw_putc('/');
 	return __real___aeabi_uidiv(n, d);
 }
 
 int __wrap___aeabi_idiv(int n, int d)
 {
 	if (trace_on && ++trace_div % 64 == 0)
-		printf("[idiv%u %d/%d]", trace_div, n, d);
+		raw_putc('i');
 	return __real___aeabi_idiv(n, d);
 }
 
 void *__wrap_memcpy(void *d, const void *s, size_t n)
 {
-	if (trace_on && ++trace_memcpy < 24)
-		printf("[cpy%u %p<-%p %u]", trace_memcpy, d, s, (unsigned)n);
+	if (trace_on)
+		raw_putc('c');
 	return __real_memcpy(d, s, n);
 }
 
 void *__wrap_memset(void *d, int c, size_t n)
 {
-	if (trace_on && ++trace_memset < 24)
-		printf("[set%u %p %u]", trace_memset, d, (unsigned)n);
+	if (trace_on)
+		raw_putc('m');
 	return __real_memset(d, c, n);
+}
+
+/*
+ * Put one character on the port without going near the console driver, so
+ * a marker cannot be lost to anything the driver depends on.
+ */
+static void raw_putc(char c)
+{
+	unsigned int wait = 100000;
+
+	/* Bounded, so a port that never drains cannot become the hang. */
+	while (wait-- && !(readl(0x02500014) & 0x20))
+		;
+	writel(c, 0x02500000);
+}
+
+/*
+ * Bring the console back from scratch.  A silent machine can mean the
+ * processor stopped, or it can mean something took the port's clock away
+ * while the processor carried on; putting the port back tells the two
+ * apart.
+ */
+static void __maybe_unused console_kick(void)
+{
+	uintptr_t uart = 0x02500000;
+
+	writel(APB2_CLK_SRC_OSC24M | APB2_CLK_RATE_N_1 | APB2_CLK_RATE_M(1),
+	       SUNXI_CCM_BASE + CCU_H6_APB2_CFG);
+	setbits_le32(SUNXI_CCM_BASE + CCU_H6_UART_GATE_RESET, BIT(0));
+	setbits_le32(SUNXI_CCM_BASE + CCU_H6_UART_GATE_RESET,
+		     BIT(RESET_SHIFT));
+
+	writel(0x80, uart + 0x0c);	/* let the divisor be written */
+	writel(13, uart + 0x00);	/* 115200 from 24 MHz */
+	writel(0, uart + 0x04);
+	writel(0x03, uart + 0x0c);	/* 8N1 */
+	writel(0x07, uart + 0x08);	/* fifos on and emptied */
 }
 
 unsigned long sunxi_dram_init(void)
@@ -182,35 +231,8 @@ unsigned long sunxi_dram_init(void)
 	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
 
 	printf("DRAM: vendor library\n");
-	/*
-	 * TEMP: the same stores the first stage makes, in the same order,
-	 * with a marker before each.  Whichever marker is last on the wire
-	 * names the access that stops the machine.
-	 */
-	{
-		u32 v;
-
-		printf("[m1]");
-		clrsetbits_le32(0x02002588, 0x80000000, 0x08000000);
-		printf("[m2]");
-		clrbits_le32(0x02002584, 0x1);
-		printf("[m3]");
-		clrbits_le32(0x02002584, 0x10000);
-		printf("[m4]");
-		clrbits_le32(0x02002c0c, 0x10000);
-		printf("[m5]");
-		clrbits_le32(0x02002c0c, 0x1);
-		printf("[m6]");
-		setbits_le32(0x02002c0c, 0x10000);
-		printf("[m7]");
-		setbits_le32(0x02002c0c, 0x1);
-		printf("[m8]");
-		v = readl(0x0a020010);
-		printf("[m9 v=%08x]", v);
-		writel((v & ~0x2600u) | 0x100, 0x0a020010);
-		printf("[m10 done]");
-	}
-	trace_on = true;
+	raw_putc('<');
+	trace_flag = TRACE_ARMED;
 
 	/*
 	 * Point the fault vectors at the SPL's own table and select the low
@@ -230,6 +252,7 @@ unsigned long sunxi_dram_init(void)
 
 
 	size = init_DRAM(0, vendor_para);
+	raw_putc('>');
 	printf("DRAM: vendor library returned %d\n", size);
 
 	if (size <= 0)
