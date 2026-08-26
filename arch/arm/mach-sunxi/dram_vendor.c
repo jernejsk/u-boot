@@ -23,6 +23,7 @@
 
 /* The library's entry point.  Returns the size it found, or zero. */
 int init_DRAM(int type, void *para);
+void mctl_sys_init(void *para);
 
 /*
  * The parameter block the vendor's own boot loader passes for this board,
@@ -107,10 +108,12 @@ static unsigned int mctl_memtest(unsigned long mbytes)
 void __real_udelay(unsigned long us);
 void *__real_memcpy(void *d, const void *s, size_t n);
 void *__real_memset(void *d, int c, size_t n);
+unsigned int __real___aeabi_uidiv(unsigned int n, unsigned int d);
+int __real___aeabi_idiv(int n, int d);
 
 extern char __bss_start[], __bss_end[], _start[];
 
-static unsigned int trace_udelay, trace_memcpy, trace_memset;
+static unsigned int trace_udelay, trace_memcpy, trace_memset, trace_div;
 static bool trace_on;
 
 void __wrap_udelay(unsigned long us)
@@ -119,6 +122,25 @@ void __wrap_udelay(unsigned long us)
 		printf("[u%u c%u s%u]", trace_udelay, trace_memcpy,
 		       trace_memset);
 	__real_udelay(us);
+}
+
+/*
+ * The divide helpers are the only thing left that a loop can call without
+ * reaching udelay, so counting them says whether the machine is computing
+ * or waiting on a register.
+ */
+unsigned int __wrap___aeabi_uidiv(unsigned int n, unsigned int d)
+{
+	if (trace_on && ++trace_div % 64 == 0)
+		printf("[div%u %u/%u]", trace_div, n, d);
+	return __real___aeabi_uidiv(n, d);
+}
+
+int __wrap___aeabi_idiv(int n, int d)
+{
+	if (trace_on && ++trace_div % 64 == 0)
+		printf("[idiv%u %d/%d]", trace_div, n, d);
+	return __real___aeabi_idiv(n, d);
 }
 
 void *__wrap_memcpy(void *d, const void *s, size_t n)
@@ -160,6 +182,34 @@ unsigned long sunxi_dram_init(void)
 	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
 
 	printf("DRAM: vendor library\n");
+	/*
+	 * TEMP: the same stores the first stage makes, in the same order,
+	 * with a marker before each.  Whichever marker is last on the wire
+	 * names the access that stops the machine.
+	 */
+	{
+		u32 v;
+
+		printf("[m1]");
+		clrsetbits_le32(0x02002588, 0x80000000, 0x08000000);
+		printf("[m2]");
+		clrbits_le32(0x02002584, 0x1);
+		printf("[m3]");
+		clrbits_le32(0x02002584, 0x10000);
+		printf("[m4]");
+		clrbits_le32(0x02002c0c, 0x10000);
+		printf("[m5]");
+		clrbits_le32(0x02002c0c, 0x1);
+		printf("[m6]");
+		setbits_le32(0x02002c0c, 0x10000);
+		printf("[m7]");
+		setbits_le32(0x02002c0c, 0x1);
+		printf("[m8]");
+		v = readl(0x0a020010);
+		printf("[m9 v=%08x]", v);
+		writel((v & ~0x2600u) | 0x100, 0x0a020010);
+		printf("[m10 done]");
+	}
 	trace_on = true;
 
 	/*

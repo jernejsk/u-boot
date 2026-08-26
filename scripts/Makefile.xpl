@@ -432,6 +432,7 @@ LDFLAGS_$(SPL_BIN) += --build-id=none
 # hang inside it can be placed without reading its code.
 ifdef CONFIG_SUNXI_DRAM_VENDOR_LIB
 LDFLAGS_$(SPL_BIN) += --wrap=udelay --wrap=memcpy --wrap=memset
+LDFLAGS_$(SPL_BIN) += --wrap=__aeabi_uidiv --wrap=__aeabi_idiv
 endif
 
 # Pick the best match (e.g. SPL_TEXT_BASE for SPL, TPL_TEXT_BASE for TPL)
