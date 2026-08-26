@@ -256,6 +256,12 @@
 #define AXI2HIF_PORT_OPEN		0x8002
 #define AXI2HIF_PORT_MASK		(AXI2HIF_BASE + 0x068)
 #define AXI2HIF_PORT_MASK_ALL		0xffffffff
+/* There is a second one of these beside the first, and it needs opening too. */
+#define AXI2HIF_PORT_SECOND		(AXI2HIF_PORT + 0x10000)
+#define AXI2HIF_PORT_MASK_SECOND	(AXI2HIF_PORT_MASK + 0x10000)
+#define NSI_PORT_MODE_A			(NSI_BASE + 0x448c)
+#define NSI_PORT_MODE_B			(NSI_BASE + 0x468c)
+#define NSI_PORT_MODE_TWO_CH		2
 
 /*
  * The PHY's registers are numbered the way Synopsys numbers them, and each
