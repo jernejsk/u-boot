@@ -1875,6 +1875,29 @@ static void mctl_phy_load_init_engine(void)
 	mctl_phy_sram_owner(true);
 }
 
+/*
+ * Hand the interface over to the PHY: the sequencer gets the settings it
+ * runs with once training is behind it, and the start-up sequence is
+ * pointed at its entry.
+ */
+static void mctl_phy_dfi_handoff(const struct dram_para *para)
+{
+	uintptr_t seq = PHY_SEQ_CTRL;
+
+	mctl_phy_sram_owner(false);
+
+	phy_write(seq + 0x04, 0x0001);
+	phy_write(seq + 0x06, 0x0004);
+	phy_write(seq + 0x08, 0x0082);
+	phy_write(seq + 0x0a, 0x0001);
+	phy_write(seq + 0x1c, 0x0003);
+	phy_write(seq + 0x1e, 0x0003);
+	phy_write(seq + 0x24, 0xff00);
+	phy_write(seq + 0x26, 0x8f01);
+
+	mctl_phy_load_init_engine();
+}
+
 static void mctl_exit_training(unsigned int ch)
 {
 	/* Arm the interface and let the controller bring it up. */
@@ -1912,8 +1935,6 @@ static void mctl_post_train(const struct dram_para *para,
 {
 	bool two_channels = para->tpr13 & TPR13_TWO_CHANNELS;
 	unsigned int ch, n;
-
-	mctl_phy_load_init_engine();
 
 	for (ch = 0; ch < (two_channels ? MCTL_CHANNEL_COUNT : 1); ch++) {
 		mctl_exit_training(ch);
@@ -1989,6 +2010,8 @@ bool mctl_core_init(const struct dram_para *para,
 			if (!mctl_train_pstate(para, config, order[i]))
 				return false;
 	}
+
+	mctl_phy_dfi_handoff(para);
 
 	debug("post-train\n");
 	mctl_post_train(para, config);
