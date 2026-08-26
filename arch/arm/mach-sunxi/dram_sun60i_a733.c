@@ -1861,8 +1861,6 @@ static void mctl_phy_load_init_engine(void)
 {
 	unsigned int i;
 
-	mctl_phy_sram_owner(false);
-
 	for (i = 0; i < ARRAY_SIZE(phy_init_engine); i++)
 		phy_write(PHY_SEQ_BASE + 0x800 + i * 2, phy_init_engine[i]);
 
@@ -1870,9 +1868,6 @@ static void mctl_phy_load_init_engine(void)
 	phy_write(PHY_SEQ_BASE + 0xe02, 0x016e);
 	phy_write(PHY_SEQ_BASE + 0xe04, 0x018d);
 	phy_write(PHY_SEQ_BASE + 0xe06, 0x012b);
-
-	/* The PHY drives itself from here on. */
-	mctl_phy_sram_owner(true);
 }
 
 /*
@@ -1882,9 +1877,12 @@ static void mctl_phy_load_init_engine(void)
  */
 static void mctl_phy_dfi_handoff(const struct dram_para *para)
 {
+	bool dual_rank = para->para2 & PARA2_DUAL_RANK;
 	uintptr_t seq = PHY_SEQ_CTRL;
+	unsigned int i;
 
 	mctl_phy_sram_owner(false);
+	udelay(1);
 
 	phy_write(seq + 0x04, 0x0001);
 	phy_write(seq + 0x06, 0x0004);
@@ -1896,6 +1894,78 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	phy_write(seq + 0x26, 0x8f01);
 
 	mctl_phy_load_init_engine();
+
+	phy_write(PHY_PPGC_BASE + 0x002, 0x5061);
+	phy_write(PHY_PPGC_BASE + 0x004, 0x7098);
+	phy_write(PHY_PPGC_BASE + 0x006, 0x0000);
+	phy_write(PHY_PPGC_BASE + 0x000, 0xbedc);
+	phy_write(PHY_PPGC_BASE + 0x00c, 0xb0db);
+	phy_write(PHY_PPGC_BASE + 0x00e, 0x0000);
+
+	phy_write(PHY_SEQ_BASE + 0xe18, 0x0000);
+	phy_write(PHY_SEQ_BASE + 0xe1a, 0x07ff);
+	phy_write(PHY_SEQ_BASE + 0xe1c, 0x0668);
+	phy_write(PHY_SEQ_BASE + 0xe1e, 0x7910);
+	phy_write(PHY_SEQ_BASE + 0xe20, 0x355e);
+	phy_write(PHY_SEQ_BASE + 0xe22, 0xcbb5);
+	phy_write(PHY_SEQ_BASE + 0xe26, 0x0710);
+	phy_write(PHY_SEQ_BASE + 0xe28, 0xffff);
+	phy_write(PHY_SEQ_BASE + 0xe2a, 0x7800);
+	phy_write(PHY_SEQ_BASE + 0x1820, 0xffff);
+	phy_write(PHY_SEQ_BASE + 0x1824, 0xff10);
+	phy_write(PHY_SEQ_BASE + 0xe24, 0x2ee8);
+	phy_write(PHY_SEQ_BASE + 0x1822, 0xffff);
+	phy_write(PHY_SEQ_BASE + 0xe2c, 0xffdf);
+	phy_write(PHY_SEQ_BASE + 0xe2e, 0x6f10);
+	phy_write(PHY_SEQ_BASE + 0xe30, 0x6f10);
+	phy_write(PHY_SEQ_BASE + 0xe32, 0x2868);
+	phy_write(PHY_SEQ_BASE + 0xe34, 0x2868);
+	phy_write(PHY_SEQ_BASE + 0xe36, 0xfeef);
+
+	phy_write(PHY_SEQ_BASE + 0x1208, 0xe400);
+	phy_write(PHY_SEQ_BASE + 0x130c, 0xe400);
+	for (i = 0; i < 4; i++)
+		phy_write(PHY_SEQ_BASE + 0x1240 + i * 2, 0x0000);
+	for (i = 0; i < 4; i++)
+		phy_write(PHY_SEQ_BASE + 0x1248 + i * 2, 0xff00);
+	phy_write(PHY_SEQ_BASE + 0x1260, 0x4000);
+	phy_write(PHY_SEQ_BASE + 0x1262, 0x2000);
+	phy_write(PHY_SEQ_BASE + 0x1264, 0xff00);
+	phy_write(PHY_SEQ_BASE + 0x1266, 0xff00);
+	phy_write(PHY_SEQ_BASE + 0x1214, 0x0000);
+	phy_write(PHY_SEQ_BASE + 0x1218, 0x0000);
+	phy_write(PHY_SEQ_BASE + 0x121a, dual_rank ? 1 : 0);
+
+	phy_write(PHY_MASTER_BASE + 0x1e0, 0x27f7);
+	phy_write(PHY_MASTER_BASE + 0x1e2, 0x2108);
+	phy_write(PHY_MASTER_BASE + 0x1e4, 0x2108);
+
+	for (i = 0; i < PHY_PSTATE_COUNT; i++) {
+		uintptr_t b = PHY_DBYTE_BASE + i * 0x2000;
+
+		phy_write(b + 0x162, 0x0180);
+		phy_write(b + 0x16a, 0x0001);
+		phy_write(b + 0x172, 0x0001);
+		phy_write(b + 0x174, 0x0001);
+		phy_write(b + 0x144, 0x0000);
+	}
+
+	phy_write(PHY_ACSM_RAM + 0x0ca, 0x01ff);
+	for (i = 0x048; i < 0x0ca; i += 2)
+		phy_write(PHY_ACSM_RAM + i, 0x5a3c);
+
+	phy_write(PHY_MASTER_BASE + 0x0fc, dual_rank ? 0x33 : 0x11);
+	phy_write(PHY_MASTER_BASE + 0x1de, 0xffff);
+
+	/* Start the sequence and give the PHY its bus back. */
+	phy_write(PHY_SEQ_BASE + 0x1220, 0x0002);
+	phy_write(PHY_MASTER_BASE + 0x620, 0x0001);
+	phy_write(PHY_MASTER_BASE + 0x622, 0x0001);
+	phy_write(PHY_PPGC_BASE + 0x100, 0x0002);
+	phy_write(PHY_APBONLY_BASE + 0x006, 0x0000);
+
+
+	mctl_phy_sram_owner(true);
 }
 
 static void mctl_exit_training(unsigned int ch)

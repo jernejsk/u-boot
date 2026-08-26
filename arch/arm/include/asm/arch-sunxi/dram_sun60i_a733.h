@@ -324,6 +324,7 @@
 #define PHY_SEQ_SETTLE_NS		24
 #define PHY_ACSM_MR_COMMANDS		(PHY_ACSM_BASE + 0x1ad0)
 #define PHY_PPGC_BASE			((uintptr_t)0x0aa80000)
+#define PHY_ACSM_RAM			((uintptr_t)0x0a9e0000)
 
 /* A register in a block the vendor code otherwise never touches. */
 #define PHY_UNK_AA2_1FE			0x11fe
