@@ -1020,10 +1020,11 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 	mctl_phy_sram_owner(true);
 
 	/*
-	 * The sequencer runs on its own clock: without it the firmware
-	 * starts and reports, but nothing ever reaches the memory.
+	 * The firmware needs its clocks before it can run: what was here
+	 * named them but wrote to the mailbox instead, which the mailbox
+	 * ignored.
 	 */
-	phy_write(PHY_UC_CLK_ENABLES, PHY_UC_CLK_ENABLES_ALL);
+	phy_write(PHY_MICRO_CLK, PHY_MICRO_CLK_RUN);
 
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_HELD);
 	phy_write(PHY_MICRO_RUN, PHY_MICRO_RUN_STALLED);
@@ -3243,7 +3244,7 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	phy_write(PHY_MASTER_BASE + 0x620, 0x0001);
 	phy_write(PHY_MASTER_BASE + 0x620, 0x0000);
 	phy_write(PHY_MASTER_BASE + 0x622, 0x0001);
-	phy_write(PHY_PPGC_BASE + 0x100, 0x0002);
+	phy_write(PHY_MICRO_CLK, PHY_MICRO_CLK_DONE);
 	phy_write(PHY_APBONLY_BASE + 0x006, 0x0000);
 
 	/*

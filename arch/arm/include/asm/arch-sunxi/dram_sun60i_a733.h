@@ -376,6 +376,15 @@
 #define PHY_SEQ_SETTLE_NS		24
 #define PHY_ACSM_MR_COMMANDS		(PHY_ACSM_BASE + 0x1ad0)
 #define PHY_PPGC_BASE			((uintptr_t)0x0aa80000)
+
+/*
+ * What the microcontroller inside the PHY runs on: bit 0 is its own
+ * clock and bit 1 the one the registers around it answer from.  The
+ * firmware needs both; once it has finished only the second is left on.
+ */
+#define PHY_MICRO_CLK			(PHY_PPGC_BASE + 0x100)
+#define PHY_MICRO_CLK_RUN		0x0003
+#define PHY_MICRO_CLK_DONE		0x0002
 #define PHY_ACSM_RAM			((uintptr_t)0x0a9e0000)
 #define PHY_ACSM_RAM_BLOCKS		9
 #define PHY_ACSM_RAM_STRIDE		0x200
@@ -393,8 +402,6 @@
  */
 #define PHY_APBONLY_BASE		((uintptr_t)0x0aaa0000)
 /* Clocks for the microcontroller and for the sequencer it drives. */
-#define PHY_UC_CLK_ENABLES		(PHY_APBONLY_BASE + 0x008)
-#define PHY_UC_CLK_ENABLES_ALL		0x0003
 #define PHY_MICRO_CONT_MUX_SEL		(PHY_APBONLY_BASE + 0x000)
 #define PHY_MICRO_CONT_MUX_SEL_APB	0
 #define PHY_MICRO_CONT_MUX_SEL_UC	1
