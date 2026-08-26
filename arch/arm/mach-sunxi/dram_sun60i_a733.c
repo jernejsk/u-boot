@@ -302,15 +302,40 @@ static bool mctl_com_init(const struct dram_para *para,
 }
 
 /*
- * The rate a frequency point runs the controller at.  A board divides its
- * own clock down for each point, and says by how much in TPR2, one nibble
- * per point.
+ * The rate a frequency point runs at, in transfers per second.  A board
+ * divides its own clock down for each point and says by how much in TPR2,
+ * one nibble per point, but the firmware will not train a point below its
+ * own floor, so a point asking for less runs at the floor instead.
  */
+static u32 mctl_pstate_rate(const struct dram_para *para, unsigned int pstate)
+{
+	u32 rate = (para->clk & 0x7fff) << 1;
+	u32 ratio = (para->tpr2 >> (pstate * 8)) & 0x1f;
+
+	if (ratio)
+		rate = rate * PHY_PSTATE_COUNT / (ratio + 1);
+
+	return max_t(u32, rate, PHY_MIN_TRAIN_RATE);
+}
+
+/*
+ * The divider that produces that rate.  It has to come from the rate rather
+ * than straight out of TPR2: a point that was pulled up to the floor needs
+ * the clock it was actually told about, not the slower one its own nibble
+ * asks for, or it is trained against one rate and run at another.
+ */
+static unsigned int mctl_pstate_divider(const struct dram_para *para,
+					unsigned int pstate)
+{
+	u32 clk = (para->clk & 0x7fff) << 1;
+
+	return clk * PHY_PSTATE_COUNT / mctl_pstate_rate(para, pstate) - 1;
+}
+
+/* The rate a frequency point runs the controller at. */
 static unsigned int mctl_ddrc_freq(const struct dram_para *para, unsigned int n)
 {
-	unsigned int divider = ((para->tpr2 >> (n * 8)) & 0x1f) + 1;
-
-	return para->clk / divider;
+	return mctl_pstate_rate(para, n) / 8;
 }
 
 /*
@@ -746,20 +771,10 @@ static u16 mctl_msg_sequence_ctrl(const struct dram_para *para,
 	return per_pstate[pstate];
 }
 
-/*
- * The rate a point is trained at.  A board can scale the points down from
- * its own clock with a divider per point, and the firmware will not train
- * below 1600.
- */
+/* The rate a point is trained at, as the firmware is told it. */
 static u16 mctl_msg_dram_freq(const struct dram_para *para, unsigned int pstate)
 {
-	u32 freq = (para->clk & 0x7fff) << 1;
-	u32 ratio = (para->tpr2 >> (pstate * 8)) & 0x1f;
-
-	if (ratio)
-		freq = freq * PHY_PSTATE_COUNT / (ratio + 1);
-
-	return max_t(u32, freq, 0x640);
+	return mctl_pstate_rate(para, pstate);
 }
 
 /* Which chip selects are populated, and how wide the memory is. */
@@ -1734,7 +1749,7 @@ static void mctl_phy_dfi_pstate(const struct dram_para *para,
 	}
 
 	if (para->tpr13 & TPR13_TRAIN_ALL_PSTATES)
-		div = (para->tpr2 >> (pstate * 8)) & 0x1f;
+		div = mctl_pstate_divider(para, pstate);
 	else
 		div = CCU_DRAM0_CLK_DIV_DEFAULT;
 

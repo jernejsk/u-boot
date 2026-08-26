@@ -448,6 +448,9 @@
 /* The PHY trains one register table per frequency point. */
 #define PHY_PSTATE_COUNT		4
 
+/* The firmware will not train a point slower than this, in transfers/s. */
+#define PHY_MIN_TRAIN_RATE		0x640
+
 /* PARA1 says how the memory is laid out. */
 #define PARA1_COLUMNS(x)		((x) & 0xf)
 #define PARA1_ROWS(x)			(((x) >> 4) & 0xff)
