@@ -3350,7 +3350,18 @@ static void mctl_ddrc_read_latency(unsigned int ch)
 	v &= ~MCTL_DDRC_READ_LATENCY_MASK;
 	v |= (MCTL_DDRC_READ_LATENCY_BASE + lane_delay +
 	      (((extra + 1) >> 3) << 2)) << 16;
+
+	/*
+	 * This register only takes a new value while the controller's
+	 * programming window is open; written outside it the write is
+	 * dropped without a word, and the memory is left being read at
+	 * whatever latency the reset value asks for.
+	 */
+	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
 	writel(v, MCTL_DDRC_BASE(ch, 0) + MCTL_DDRC_READ_LATENCY);
+	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
+	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
+			      MCTL_PROGRAM_ACK_DONE, MCTL_PROGRAM_ACK_DONE);
 }
 
 static void mctl_post_train(const struct dram_para *para,
@@ -3463,6 +3474,7 @@ bool mctl_core_init(const struct dram_para *para,
 
 	debug("post-train\n");
 	mctl_post_train(para, config);
+
 
 	debug("ports open\n");
 
