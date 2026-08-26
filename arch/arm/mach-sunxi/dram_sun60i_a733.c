@@ -611,7 +611,7 @@ static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch,
 		static const struct { u16 off; u32 val; } fix[] = {
 			{ 0x008, 0x070d1211 }, { 0x024, 0x0002040e },
 			{ 0x05c, 0x00180006 }, { 0x060, 0x0010120c },
-			{ 0x584, 0x00080303 }, { 0x588, 0x001f2f17 },
+			{ 0x584, 0x00080303 },
 			{ 0xd04, 0x00000a0b }, { 0xd08, 0x00001422 },
 		};
 		unsigned int i;
@@ -3145,6 +3145,28 @@ static const struct { u32 reg; u32 value; } nsi_fabric[] = {
 	{ 0x02024748, 0x00000082 },
 };
 
+/*
+ * How long the PHY takes to turn a read around, which the controller has to
+ * be told so it leaves room for it.  It follows from how the lanes came out
+ * of the training rather than from anything the board can say up front.
+ */
+static void mctl_ddrc_read_latency(unsigned int ch)
+{
+	unsigned int lane_delay, extra;
+	u32 v;
+
+	mctl_phy_sram_owner(false);
+	lane_delay = (phy_read(PHY_DBYTE_BASE + 0x054) >> 1) & 0xf;
+	extra = phy_read(PHY_MASTER_BASE + 0x004) & 0xf;
+	mctl_phy_sram_owner(true);
+
+	v = readl(MCTL_DDRC_BASE(ch, 0) + MCTL_DDRC_READ_LATENCY);
+	v &= ~MCTL_DDRC_READ_LATENCY_MASK;
+	v |= (MCTL_DDRC_READ_LATENCY_BASE + lane_delay +
+	      (((extra + 1) >> 3) << 2)) << 16;
+	writel(v, MCTL_DDRC_BASE(ch, 0) + MCTL_DDRC_READ_LATENCY);
+}
+
 static void mctl_post_train(const struct dram_para *para,
 			    const struct dram_config *config)
 {
@@ -3152,6 +3174,7 @@ static void mctl_post_train(const struct dram_para *para,
 	unsigned int ch, n;
 
 	for (ch = 0; ch < (two_channels ? MCTL_CHANNEL_COUNT : 1); ch++) {
+		mctl_ddrc_read_latency(ch);
 		mctl_exit_training(ch);
 
 		mctl_write(ch, MCTL_PROGRAM, 0);

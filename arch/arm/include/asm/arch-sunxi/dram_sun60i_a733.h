@@ -162,6 +162,11 @@
 #define MCTL_PWRCTL_SELFREF_SW		BIT(11)
 #define MCTL_UNK_18c			0x18c
 #define MCTL_UNK_008			0x008
+/* Read turnaround, worked out from the trained lanes. */
+#define MCTL_DDRC_READ_LATENCY		0x588
+#define MCTL_DDRC_READ_LATENCY_MASK	(0x3f << 16)
+#define MCTL_DDRC_READ_LATENCY_BASE	0x15
+
 #define MCTL_UNK_208			0x208
 #define MCTL_UNK_220			0x220
 #define MCTL_UNK_220_LPDDR5		0x0a090e01
