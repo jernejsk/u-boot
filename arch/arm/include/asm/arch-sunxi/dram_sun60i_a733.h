@@ -151,6 +151,7 @@
 #define MCTL_PORT_CTL_HOLD		BIT(11)
 #define MCTL_PORT_CTL_OPEN		0x11
 #define MCTL_UNK_18c			0x18c
+#define MCTL_UNK_008			0x008
 #define MCTL_UNK_208			0x208
 #define MCTL_UNK_220			0x220
 #define MCTL_UNK_220_LPDDR5		0x0a090e01
