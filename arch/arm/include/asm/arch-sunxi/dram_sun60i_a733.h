@@ -250,8 +250,14 @@
  * registers are not in the manual, so these are named for what they do.
  */
 #define NSI_BASE			((uintptr_t)0x02020000)
-#define NSI_MASTER_PORT(n)		(NSI_BASE + 0x3a04 + (n) * 0x200)
-#define NSI_MASTER_PORT_COUNT		5
+/*
+ * The masters that reach the memory through the fabric.  The slots are
+ * evenly spaced but not all of them are wired up on this part, so the
+ * ones that are get named rather than counted.
+ */
+#define NSI_MASTER_PORT(n)		(NSI_BASE + 0x3a00 + (n) * 0x200)
+#define NSI_MASTER_PORT_MASK_OFS	0x004
+#define NSI_MASTER_PORT_ON		0x00000001
 #define NSI_MASTER_PORT_ALL		0x0000ffff
 #define NSI_QOS_READ			(NSI_BASE + 0x4490)
 #define NSI_QOS_READ_VALUE		0x10102010

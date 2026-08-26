@@ -3307,6 +3307,9 @@ static void mctl_exit_training(unsigned int ch)
  * per master port settings and the quality of service pairs the vendor
  * boot loader leaves behind.
  */
+/* Slot two is not wired up, so it is left alone rather than opened. */
+static const u8 nsi_master_ports[] = { 0, 1, 3, 4 };
+
 static const struct { u32 reg; u32 value; } nsi_fabric[] = {
 	{ 0x02023a14, 0x0000003f }, { 0x02023c14, 0x0000007f },
 	{ 0x02023e14, 0x0000000f }, { 0x02024014, 0x000000f1 },
@@ -3375,8 +3378,13 @@ static void mctl_post_train(const struct dram_para *para,
 		writel(NSI_PORT_MODE_TWO_CH, NSI_PORT_MODE_B);
 		writel(NSI_DRAM_PORT_MODE_TWO_CH, NSI_DRAM_PORT_MODE);
 
-		for (n = 0; n < NSI_MASTER_PORT_COUNT; n++)
-			writel(NSI_MASTER_PORT_ALL, NSI_MASTER_PORT(n));
+		for (n = 0; n < ARRAY_SIZE(nsi_master_ports); n++) {
+			uintptr_t port = NSI_MASTER_PORT(nsi_master_ports[n]);
+
+			writel(NSI_MASTER_PORT_ALL,
+			       port + NSI_MASTER_PORT_MASK_OFS);
+			writel(NSI_MASTER_PORT_ON, port);
+		}
 
 		writel(NSI_QOS_READ_VALUE, NSI_QOS_READ);
 		writel(NSI_QOS_WRITE_VALUE, NSI_QOS_WRITE);
