@@ -135,7 +135,41 @@ _fiq:			.word fiq
 
 #ifdef CONFIG_XPL_BUILD
 
-#if !CONFIG_IS_ENABLED(SYS_NO_VECTOR_TABLE)
+#if defined(CONFIG_SUNXI_DRAM_VENDOR_LIB)
+
+/*
+ * DIAGNOSTIC: the ordinary SPL stubs spin silently, which makes a fault
+ * look exactly like a hang.  Say which one happened instead.  Each handler
+ * gives itself a stack first, because the mode it runs in does not have
+ * one set up.
+ */
+/*
+ * Put one letter on the console straight from the fault vector.  Calling
+ * printf from here does not work: the SPL is built for Thumb and these
+ * vectors are entered in ARM state, so the call never arrives.  Poking
+ * the port needs no call at all.
+ */
+.macro fault_say name, chr
+	.align	5
+\name:
+	ldr	r0, =0x02500000
+	mov	r1, #\chr
+1:	ldr	r2, [r0, #0x14]
+	tst	r2, #0x20
+	beq	1b
+	str	r1, [r0]
+2:	b	2b
+.endm
+
+	fault_say undefined_instruction, 0x55	@ U
+	fault_say software_interrupt, 0x53	@ S
+	fault_say prefetch_abort, 0x50		@ P
+	fault_say data_abort, 0x44		@ D
+	fault_say not_used, 0x4e		@ N
+	fault_say irq, 0x49			@ I
+	fault_say fiq, 0x46			@ F
+
+#elif !CONFIG_IS_ENABLED(SYS_NO_VECTOR_TABLE)
 	.align	5
 undefined_instruction:
 #if CONFIG_IS_ENABLED(USE_SEPARATE_FAULT_HANDLERS)

@@ -69,6 +69,7 @@ int set_ddr_voltage_ext(int vol)
 
 void sunxi_smc_en_with_glitch_workaround(void)
 {
+	printf("[smc]");
 }
 
 /*
@@ -107,7 +108,7 @@ void __real_udelay(unsigned long us);
 void *__real_memcpy(void *d, const void *s, size_t n);
 void *__real_memset(void *d, int c, size_t n);
 
-extern char __bss_start[], __bss_end[];
+extern char __bss_start[], __bss_end[], _start[];
 
 static unsigned int trace_udelay, trace_memcpy, trace_memset;
 static bool trace_on;
@@ -160,6 +161,24 @@ unsigned long sunxi_dram_init(void)
 
 	printf("DRAM: vendor library\n");
 	trace_on = true;
+
+	/*
+	 * Point the fault vectors at the SPL's own table and select the low
+	 * vector base, so a fault lands in a handler that says so instead
+	 * of wherever the vectors happened to point.
+	 */
+	{
+		u32 sctlr;
+
+		asm volatile("mrc p15, 0, %0, c1, c0, 0" : "=r" (sctlr));
+		sctlr &= ~(1 << 13);
+		asm volatile("mcr p15, 0, %0, c1, c0, 0" : : "r" (sctlr));
+		asm volatile("mcr p15, 0, %0, c12, c0, 0" : : "r" (_start));
+		isb();
+	}
+
+
+
 	size = init_DRAM(0, vendor_para);
 	printf("DRAM: vendor library returned %d\n", size);
 
