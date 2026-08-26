@@ -428,6 +428,12 @@ LDFLAGS_$(SPL_BIN) += $(call ld-option, --no-dynamic-linker)
 
 LDFLAGS_$(SPL_BIN) += --build-id=none
 
+# DIAGNOSTIC: let the vendor library's calls out to us be intercepted, so a
+# hang inside it can be placed without reading its code.
+ifdef CONFIG_SUNXI_DRAM_VENDOR_LIB
+LDFLAGS_$(SPL_BIN) += --wrap=udelay --wrap=memcpy --wrap=memset
+endif
+
 # Pick the best match (e.g. SPL_TEXT_BASE for SPL, TPL_TEXT_BASE for TPL)
 ifneq ($(CONFIG_$(PHASE_)TEXT_BASE),)
 LDFLAGS_$(SPL_BIN) += -Ttext $(CONFIG_$(PHASE_)TEXT_BASE)

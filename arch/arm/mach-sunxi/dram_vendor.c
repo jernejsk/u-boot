@@ -12,7 +12,12 @@
  * redistribute, and it forces the SPL to 32 bit.
  */
 
-#include <common.h>
+#include <stdio.h>
+#include <asm/io.h>
+#include <linux/string.h>
+#include <stdbool.h>
+#include <configs/sunxi-common.h>
+#include <asm/arch/dram_sun60i_a733.h>
 #include <init.h>
 #include <linux/types.h>
 
@@ -57,21 +62,111 @@ static u8 vendor_para[208] __aligned(8) = {
  * by the time DRAM init runs, and the security glitch workaround is not
  * something the SPL wants, so both are answered with nothing.
  */
-void set_ddr_voltage_ext(int vol)
+int set_ddr_voltage_ext(int vol)
 {
+	return 0;
 }
 
 void sunxi_smc_en_with_glitch_workaround(void)
 {
 }
 
+/*
+ * Walk a stride of memory writing a value derived from the address and
+ * reading it straight back, so a dead bus shows up as everything failing
+ * rather than as a plausible looking size.
+ */
+static unsigned int mctl_memtest(unsigned long mbytes)
+{
+	unsigned long base = CFG_SYS_SDRAM_BASE;
+	unsigned int bad = 0, n = 0;
+	unsigned long off;
+
+	for (off = 0; off < (mbytes << 20); off += 0x40000) {
+		u32 pat = 0x5a5a0000 + (u32)off;
+
+		writel(pat, base + off);
+		writel(~pat, base + off + 4);
+		n++;
+		if (readl(base + off) != pat ||
+		    readl(base + off + 4) != (u32)~pat)
+			bad++;
+	}
+
+	printf("DRAM: memtest %u bad of %u\n", bad, n);
+
+	return bad;
+}
+
+/*
+ * The library reaches out to us for delays and block moves.  Counting those
+ * calls and reporting them as they go turns a silent hang into a position:
+ * the last number printed says how far the library got.
+ */
+void __real_udelay(unsigned long us);
+void *__real_memcpy(void *d, const void *s, size_t n);
+void *__real_memset(void *d, int c, size_t n);
+
+extern char __bss_start[], __bss_end[];
+
+static unsigned int trace_udelay, trace_memcpy, trace_memset;
+static bool trace_on;
+
+void __wrap_udelay(unsigned long us)
+{
+	if (trace_on && (++trace_udelay < 400 || trace_udelay % 256 == 0))
+		printf("[u%u c%u s%u]", trace_udelay, trace_memcpy,
+		       trace_memset);
+	__real_udelay(us);
+}
+
+void *__wrap_memcpy(void *d, const void *s, size_t n)
+{
+	if (trace_on && ++trace_memcpy < 24)
+		printf("[cpy%u %p<-%p %u]", trace_memcpy, d, s, (unsigned)n);
+	return __real_memcpy(d, s, n);
+}
+
+void *__wrap_memset(void *d, int c, size_t n)
+{
+	if (trace_on && ++trace_memset < 24)
+		printf("[set%u %p %u]", trace_memset, d, (unsigned)n);
+	return __real_memset(d, c, n);
+}
+
 unsigned long sunxi_dram_init(void)
 {
 	int size;
 
+	/*
+	 * DRAM init runs out of board_init_f, which is before the SPL
+	 * clears the BSS, so the library's own variables still hold
+	 * whatever the SRAM came up with.  The vendor's loader has zeroed
+	 * them by the time it calls in, so do that here too.
+	 */
+	__real_memset(__bss_start, 0, __bss_end - __bss_start);
+
+	/*
+	 * The clock control registers the library is about to program are
+	 * write protected out of reset.  The vendor's loader lifts that
+	 * before it calls in; without it the writes are dropped and the
+	 * library waits forever for a lock that cannot arrive.
+	 */
+	clrsetbits_le32(CCU_PLL_CFG_LOCK, 0x07000000, CCU_PLL_CFG_UNLOCK);
+
+	/* What the memory needs from the rest of the chip, as boot0 does
+	 * before it calls the library. */
+	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
+
 	printf("DRAM: vendor library\n");
+	trace_on = true;
 	size = init_DRAM(0, vendor_para);
-	printf("DRAM: vendor library returned %d MiB\n", size);
+	printf("DRAM: vendor library returned %d\n", size);
+
+	if (size <= 0)
+		return 0;
+
+	mctl_memtest(size > 6144 ? 6144 : size);
 
 	return (unsigned long)size << 20;
 }
