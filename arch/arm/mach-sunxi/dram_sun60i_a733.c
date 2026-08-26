@@ -3108,63 +3108,33 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 
 static void mctl_exit_training(unsigned int ch)
 {
-	/*
-	 * Bringing the interface up is a handshake, and the done flag has to
-	 * be taken out of the way before it means anything: the flag is
-	 * still up from the training.  So it is switched off first, the
-	 * interface is asked to come up, and only once it has reported both
-	 * that it is working and that it has finished is the flag put back.
-	 */
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
-	mctl_rmw(ch, MCTL_DFI_MISC, (u32)~MCTL_DFI_MISC_INIT, 0);
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
-	mctl_rmw(ch, MCTL_UNK_508, 0xffff7fff, 0);
-
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
-	mctl_rmw(ch, MCTL_DFI_MISC, 0xffff3fff, 0);
-	mctl_rmw(ch, MCTL_UNK_008, 0xffffffe0, 0);
-	mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, MCTL_DFI_MISC_START);
-	mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, MCTL_DFI_MISC_REQUEST);
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
-	/*
-	 * The interface answers by taking its done flag down.  On this part
-	 * it does not always do so, so this waits for it rather than
-	 * insisting on it.
-	 */
-	{
-		unsigned int n;
-
-		for (n = 0; n < 200000; n++) {
-			if (!(readl(MCTL_BASE(ch) + MCTL_DFI_STATUS) &
-			      MCTL_DFI_STATUS_READY))
-				break;
-			udelay(1);
-		}
-	}
-
-	udelay(20000);
-	mctl_rmw(ch, MCTL_UNK_208, 0xffffffef, 0x10);
-
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
-	mctl_rmw(ch, MCTL_DFI_MISC, (u32)~MCTL_DFI_MISC_REQUEST, 0);
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
-	mctl_rmw(ch, MCTL_UNK_508, 0xffff7fff, 0);
+	/* Ask for the interface and wait for it to say it is up. */
+	mctl_write(ch, MCTL_PROGRAM, 0);
+	mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, 0x1001);
+	mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, 0x0020);
+	mctl_write(ch, MCTL_PROGRAM, 1);
+	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
+			      BIT(0), BIT(0));
 	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_DFI_STATUS),
-			      MCTL_DFI_STATUS_READY, MCTL_DFI_STATUS_READY);
+			      BIT(0), BIT(0));
 
 	udelay(50);
 	setbits_le32(SYS_DRAM_GATE, SYS_DRAM_GATE_ON);
 	udelay(2000);
 
-	/* Put the done flag back and leave training mode. */
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
-	mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, MCTL_DFI_MISC_INIT);
-	mctl_rmw(ch, MCTL_PORT_CTL, (u32)~MCTL_PORT_CTL_TRAINING, 0);
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
+	/* Let it out of the parked state and wait for normal running. */
+	mctl_write(ch, MCTL_PROGRAM, 0);
+	mctl_rmw(ch, MCTL_DFI_MISC, ~0x0020u, 0);
+	mctl_rmw(ch, MCTL_PORT_CTL, ~0x0800u, 0);
+	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS), 0x30, 0);
+	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS), 3, 1);
+	udelay(50);
+
+	/* Take the request back down. */
+	mctl_rmw(ch, MCTL_DFI_MISC, ~1u, 0);
+	mctl_write(ch, MCTL_PROGRAM, 1);
 	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
-			      MCTL_PROGRAM_ACK_DONE, MCTL_PROGRAM_ACK_DONE);
-	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS),
-			      MCTL_STATUS_NORMAL_MASK, MCTL_STATUS_NORMAL);
+			      BIT(0), BIT(0));
 	udelay(2);
 }
 
