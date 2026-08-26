@@ -145,11 +145,21 @@
  * before anything may use it.
  */
 #define MCTL_STATUS			0x014
-#define MCTL_STATUS_NORMAL_MASK		0x33
-#define MCTL_STATUS_NORMAL		0x01
-#define MCTL_PORT_CTL			0x180
-#define MCTL_PORT_CTL_HOLD		BIT(11)
-#define MCTL_PORT_CTL_OPEN		0x11
+/* Operating mode is three bits, with the kind of sleep beside it. */
+#define MCTL_STATUS_MODE		0x07
+#define MCTL_STATUS_MODE_NORMAL		0x01
+#define MCTL_STATUS_MODE_SELFREF	0x03
+#define MCTL_STATUS_SELFREF_TYPE	0x30
+#define MCTL_STATUS_NORMAL_MASK		(MCTL_STATUS_MODE | \
+					 MCTL_STATUS_SELFREF_TYPE)
+#define MCTL_STATUS_NORMAL		MCTL_STATUS_MODE_NORMAL
+/*
+ * Power control.  Bit 0 lets the controller put the memory to sleep on its
+ * own and bit 4 is reserved: setting either leaves every later access
+ * waiting forever, so neither is ever written here.
+ */
+#define MCTL_PWRCTL			0x180
+#define MCTL_PWRCTL_SELFREF_SW		BIT(11)
 #define MCTL_UNK_18c			0x18c
 #define MCTL_UNK_008			0x008
 #define MCTL_UNK_208			0x208
@@ -170,19 +180,19 @@
 #define MCTL_UNK_380			0x380
 #define MCTL_UNK_500			0x500
 #define MCTL_UNK_508			0x508
-#define MCTL_DFI_MISC_RESUME		BIT(14)
-#define MCTL_DFI_MISC_UNK_5		BIT(5)
+#define MCTL_DFI_MISC_FSP		(3 << 14)
+#define MCTL_DFI_MISC_FSP_ONE		BIT(14)
+
 /* Which frequency point the interface is running for. */
 #define MCTL_DFI_MISC_FREQ(n)	((n) << 8)
 #define MCTL_DFI_MISC_FREQ_MASK	0x1f00
 #define MCTL_DFI_MISC_EXIT_TRAINING	(BIT(12) | BIT(0))
 #define MCTL_DFI_MISC			0x510
-#define MCTL_DFI_MISC_INIT		BIT(0)
-#define MCTL_DFI_MISC_START		BIT(12)
-#define MCTL_DFI_MISC_REQUEST		BIT(5)
+#define MCTL_DFI_MISC_COMPLETE_EN	BIT(0)
+
+#define MCTL_DFI_MISC_INIT_START	BIT(5)
 #define MCTL_DFI_STATUS			0x514
 #define MCTL_DFI_STATUS_READY		BIT(0)
-#define MCTL_PORT_CTL_TRAINING		BIT(11)
 #define MCTL_UNK_518			0x518
 #define MCTL_QUASI_DYNAMIC_GATE		0xb84
 /*

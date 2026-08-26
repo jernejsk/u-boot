@@ -262,7 +262,7 @@ static bool mctl_com_init_channel(const struct dram_para *para,
 
 	mctl_rmw(ch, MCTL_UNK_010, 0xfffffeff, 0x00000001);
 	mctl_rmw(ch, MCTL_UNK_18c, 0xffffffc0, 0);
-	mctl_rmw(ch, MCTL_PORT_CTL, 0xffffff00, MCTL_PORT_CTL_HOLD);
+	mctl_rmw(ch, MCTL_PWRCTL, 0xffffff00, MCTL_PWRCTL_SELFREF_SW);
 	mctl_rmw(ch, MCTL_UNK_508, 0xffff7fff, 0xc0000000);
 	mctl_rmw(ch, MCTL_UNK_280, 0xdfffffff, 0x80000000);
 	mctl_rmw(ch, MCTL_UNK_288, 0xffffffff, 0x00000001);
@@ -3115,7 +3115,7 @@ static void mctl_exit_training(unsigned int ch)
 	/* Let it out of the parked state and wait for normal running. */
 	mctl_write(ch, MCTL_PROGRAM, 0);
 	mctl_rmw(ch, MCTL_DFI_MISC, ~0x0020u, 0);
-	mctl_rmw(ch, MCTL_PORT_CTL, ~0x0800u, 0);
+	mctl_rmw(ch, MCTL_PWRCTL, ~0x0800u, 0);
 	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS), 0x30, 0);
 	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS), 3, 1);
 	udelay(50);
@@ -3157,7 +3157,7 @@ static void mctl_post_train(const struct dram_para *para,
 		mctl_write(ch, MCTL_PROGRAM, 0);
 		mctl_write(ch, MCTL_UNK_208, 0);
 		mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff,
-			 MCTL_DFI_MISC_RESUME);
+			 MCTL_DFI_MISC_FSP_ONE);
 		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
 				      MCTL_PROGRAM_ACK_DONE, 0);
 
@@ -3195,7 +3195,7 @@ static void mctl_post_train(const struct dram_para *para,
 	 * parks the memory and every access after it waits forever.
 	 */
 	for (ch = 0; ch < (two_channels ? MCTL_CHANNEL_COUNT : 1); ch++)
-		mctl_write(ch, MCTL_PORT_CTL, 0);
+		mctl_write(ch, MCTL_PWRCTL, 0);
 }
 
 bool mctl_core_init(const struct dram_para *para,
