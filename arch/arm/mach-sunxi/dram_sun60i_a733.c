@@ -3055,6 +3055,8 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	phy_write(PHY_MASTER_BASE + 0x1de, 0xffff);
 
 	/* Start the sequence and give the PHY its bus back. */
+	/* The sequence only starts on a fresh arm, not on a repeat of it. */
+	phy_write(PHY_SEQ_BASE + 0x1220, 0x0000);
 	phy_write(PHY_SEQ_BASE + 0x1220, 0x0002);
 	/*
 	 * Pulse the impedance calibrator out of reset and start it: held in
