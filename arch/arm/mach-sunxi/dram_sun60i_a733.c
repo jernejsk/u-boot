@@ -3022,15 +3022,13 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	phy_write(PHY_SEQ_BASE + 0xe34, 0x2868);
 	phy_write(PHY_SEQ_BASE + 0xe36, 0xfeef);
 
-	phy_write(PHY_SEQ_BASE + 0x1202, 0x6800);
-	phy_write(PHY_SEQ_BASE + 0x1208, 0x6800);
-	phy_write(PHY_SEQ_BASE + 0x1216, 0x0002);
-	phy_write(PHY_SEQ_BASE + 0x130c, 0x6800);
+	phy_write(PHY_SEQ_BASE + 0x1208, 0xe400);
+	phy_write(PHY_SEQ_BASE + 0x130c, 0xe400);
 	for (i = 0; i < 4; i++)
 		phy_write(PHY_SEQ_BASE + 0x1240 + i * 2, 0x0000);
 	for (i = 0; i < 4; i++)
 		phy_write(PHY_SEQ_BASE + 0x1248 + i * 2, 0xff00);
-	phy_write(PHY_SEQ_BASE + 0x1260, 0x4000);
+	phy_write(PHY_SEQ_BASE + 0x1260, 0x0000);
 	phy_write(PHY_SEQ_BASE + 0x1262, 0x2000);
 	phy_write(PHY_SEQ_BASE + 0x1264, 0xff00);
 	phy_write(PHY_SEQ_BASE + 0x1266, 0xff00);
@@ -3042,15 +3040,11 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	phy_write(PHY_MASTER_BASE + 0x1e2, 0x2108);
 	phy_write(PHY_MASTER_BASE + 0x1e4, 0x2108);
 
-	for (i = 0; i < PHY_PSTATE_COUNT; i++) {
-		uintptr_t b = PHY_DBYTE_BASE + i * 0x2000;
-
-		phy_write(b + 0x162, 0x0180);
-		phy_write(b + 0x16a, 0x0001);
-		phy_write(b + 0x172, 0x0001);
-		phy_write(b + 0x174, 0x0001);
-		phy_write(b + 0x144, 0x0000);
-	}
+	phy_write(PHY_DBYTE_BASE + 0x144, 0x0000);
+	phy_write(PHY_DBYTE_BASE + 0x16a, 0x0001);
+	phy_write(PHY_DBYTE_BASE + 0x6174, 0x0001);
+	phy_write(PHY_DBYTE_BASE + 0x6144, 0x0000);
+	phy_write(PHY_DBYTE_BASE + 0x616a, 0x0001);
 
 	/*
 	 * The command engine's own memory holds one block per entry it can
@@ -3066,13 +3060,9 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 			phy_write(blk + j, 0x5a3c);
 	}
 
-	phy_write(PHY_MASTER_BASE + 0x0fc, dual_rank ? 0x33 : 0x11);
 	phy_write(PHY_MASTER_BASE + 0x1de, 0xffff);
 
 	/* Start the sequence and give the PHY its bus back. */
-	/* The sequence only starts on a fresh arm, not on a repeat of it. */
-	phy_write(PHY_SEQ_BASE + 0x1220, 0x0000);
-	phy_write(PHY_SEQ_BASE + 0x1220, 0x0002);
 	/*
 	 * Pulse the impedance calibrator out of reset and start it: held in
 	 * reset it never works out the drive strengths the data lines need.
