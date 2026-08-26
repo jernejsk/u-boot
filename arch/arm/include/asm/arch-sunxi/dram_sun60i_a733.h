@@ -170,13 +170,12 @@
 #define MCTL_UNK_380			0x380
 #define MCTL_UNK_500			0x500
 #define MCTL_UNK_508			0x508
-#define MCTL_OPERATION			0x510
-#define MCTL_OPERATION_RESUME		BIT(14)
-#define MCTL_OPERATION_UNK_5		BIT(5)
+#define MCTL_DFI_MISC_RESUME		BIT(14)
+#define MCTL_DFI_MISC_UNK_5		BIT(5)
 /* Which frequency point the interface is running for. */
-#define MCTL_OPERATION_DFI_FREQ(n)	((n) << 8)
-#define MCTL_OPERATION_DFI_FREQ_MASK	0x1f00
-#define MCTL_OPERATION_EXIT_TRAINING	(BIT(12) | BIT(0))
+#define MCTL_DFI_MISC_FREQ(n)	((n) << 8)
+#define MCTL_DFI_MISC_FREQ_MASK	0x1f00
+#define MCTL_DFI_MISC_EXIT_TRAINING	(BIT(12) | BIT(0))
 #define MCTL_DFI_MISC			0x510
 #define MCTL_DFI_MISC_INIT		BIT(0)
 #define MCTL_DFI_MISC_START		BIT(12)
@@ -184,8 +183,6 @@
 #define MCTL_DFI_STATUS			0x514
 #define MCTL_DFI_STATUS_READY		BIT(0)
 #define MCTL_PORT_CTL_TRAINING		BIT(11)
-#define MCTL_OPERATION_DONE		0x514
-#define MCTL_OPERATION_DONE_FLAG	BIT(0)
 #define MCTL_UNK_518			0x518
 #define MCTL_QUASI_DYNAMIC_GATE		0xb84
 /*
@@ -199,10 +196,6 @@
 #define MCTL_PROGRAM_ACK		0xc84
 #define MCTL_PROGRAM_ACK_DONE		BIT(0)
 #define MCTL_QUASI_DYNAMIC_OPEN		BIT(0)
-#define MCTL_TRIGGER			0xc80
-#define MCTL_TRIGGER_GO			1
-#define MCTL_TRIGGER_DONE		0xc84
-#define MCTL_TRIGGER_DONE_FLAG		BIT(0)
 #define MCTL_BUS_WIDTH			0xc9c
 #define MCTL_BUS_WIDTH_FULL		0x303
 #define MCTL_BUS_WIDTH_HALF		1
@@ -215,9 +208,9 @@
  * What the controller is told to do while the DRAM is being initialised:
  * hand over the mode registers, then let the DRAM come up.
  */
-#define MCTL_OPERATION_IDLE		0x00010015
-#define MCTL_OPERATION_WRITE_MR		0x00010004
-#define MCTL_OPERATION_START		0x00010014
+#define MCTL_DFI_MISC_IDLE		0x00010015
+#define MCTL_DFI_MISC_WRITE_MR		0x00010004
+#define MCTL_DFI_MISC_START_VAL		0x00010014
 
 /*
  * The interconnect the rest of the SoC reaches memory through.  Its

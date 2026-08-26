@@ -271,7 +271,7 @@ static bool mctl_com_init_channel(const struct dram_para *para,
 	mctl_write(ch, MCTL_UNK_500, 0);
 	mctl_rmw(ch, MCTL_UNK_518, 0x00fffffe, 0x25000000);
 	mctl_rmw(ch, MCTL_UNK_208, 0xffffffff, 0x00000001);
-	mctl_rmw(ch, MCTL_OPERATION, 0xfffcffff, MCTL_OPERATION_IDLE);
+	mctl_rmw(ch, MCTL_DFI_MISC, 0xfffcffff, MCTL_DFI_MISC_IDLE);
 
 	if (!mctl_ddrc_init(para, ch, config))
 		return false;
@@ -514,7 +514,7 @@ static void mctl_refresh_init(const struct dram_para *para, unsigned int ch)
 	clrsetbits_le32(MCTL_BASE(ch) + MCTL_REFRESH, ~MCTL_REFRESH_KEEP,
 			(lo & 0xffff) | hi << 16 | MCTL_REFRESH_SKIP_INIT);
 
-	clrbits_le32(MCTL_BASE(ch) + MCTL_OPERATION, BIT(0));
+	clrbits_le32(MCTL_BASE(ch) + MCTL_DFI_MISC, BIT(0));
 }
 
 static void mctl_program_open(unsigned int ch)
@@ -1741,11 +1741,11 @@ static void mctl_phy_dfi_pstate(const struct dram_para *para,
 	u32 div;
 
 	for (ch = 0; ch < mctl_channels(para); ch++) {
-		mctl_write(ch, MCTL_TRIGGER, 0);
-		mctl_rmw(ch, MCTL_OPERATION,
-			 (u32)~MCTL_OPERATION_DFI_FREQ_MASK,
-			 MCTL_OPERATION_DFI_FREQ(pstate));
-		mctl_write(ch, MCTL_TRIGGER, MCTL_TRIGGER_GO);
+		mctl_write(ch, MCTL_PROGRAM, 0);
+		mctl_rmw(ch, MCTL_DFI_MISC,
+			 (u32)~MCTL_DFI_MISC_FREQ_MASK,
+			 MCTL_DFI_MISC_FREQ(pstate));
+		mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
 	}
 
 	if (para->tpr13 & TPR13_TRAIN_ALL_PSTATES)
@@ -3154,18 +3154,18 @@ static void mctl_post_train(const struct dram_para *para,
 	for (ch = 0; ch < (two_channels ? MCTL_CHANNEL_COUNT : 1); ch++) {
 		mctl_exit_training(ch);
 
-		mctl_write(ch, MCTL_TRIGGER, 0);
+		mctl_write(ch, MCTL_PROGRAM, 0);
 		mctl_write(ch, MCTL_UNK_208, 0);
-		mctl_rmw(ch, MCTL_OPERATION, 0xffffffff,
-			 MCTL_OPERATION_RESUME);
-		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_TRIGGER_DONE),
-				      MCTL_TRIGGER_DONE_FLAG, 0);
+		mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff,
+			 MCTL_DFI_MISC_RESUME);
+		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
+				      MCTL_PROGRAM_ACK_DONE, 0);
 
 		/* Close the window again, or the controller stays busy. */
-		mctl_write(ch, MCTL_TRIGGER, MCTL_TRIGGER_GO);
-		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_TRIGGER_DONE),
-				      MCTL_TRIGGER_DONE_FLAG,
-				      MCTL_TRIGGER_DONE_FLAG);
+		mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
+		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
+				      MCTL_PROGRAM_ACK_DONE,
+				      MCTL_PROGRAM_ACK_DONE);
 	}
 
 	if (two_channels) {
