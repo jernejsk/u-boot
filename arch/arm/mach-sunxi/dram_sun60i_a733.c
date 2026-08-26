@@ -3279,35 +3279,62 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	mctl_phy_sram_owner(true);
 }
 
-static void mctl_exit_training(unsigned int ch)
+/*
+ * Both channels have to leave training together: the interface only counts as
+ * up once every channel has said so, so each step is taken on all of them
+ * before the next one starts.  Walking one channel through the whole sequence
+ * and only then starting the other leaves the second one looking at a done
+ * flag that never went down, so it never sees an init of its own and its half
+ * of the PHY is never brought up.
+ */
+static void mctl_exit_training(unsigned int channels)
 {
-	/* Ask for the interface and wait for it to say it is up. */
-	mctl_write(ch, MCTL_PROGRAM, 0);
-	mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, 0x1001);
-	mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, 0x0020);
-	mctl_write(ch, MCTL_PROGRAM, 1);
-	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
-			      BIT(0), BIT(0));
-	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_DFI_STATUS),
-			      BIT(0), BIT(0));
+	unsigned int ch;
+
+	/* Ask for the interface on every channel, then wait for them all. */
+	for (ch = 0; ch < channels; ch++)
+		mctl_write(ch, MCTL_PROGRAM, 0);
+	for (ch = 0; ch < channels; ch++)
+		mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, 0x1001);
+	for (ch = 0; ch < channels; ch++)
+		mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff, 0x0020);
+	for (ch = 0; ch < channels; ch++)
+		mctl_write(ch, MCTL_PROGRAM, 1);
+	for (ch = 0; ch < channels; ch++)
+		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
+				      BIT(0), BIT(0));
+	for (ch = 0; ch < channels; ch++)
+		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_DFI_STATUS),
+				      BIT(0), BIT(0));
 
 	udelay(50);
 	setbits_le32(SYS_DRAM_GATE, SYS_DRAM_GATE_ON);
 	udelay(2000);
 
-	/* Let it out of the parked state and wait for normal running. */
-	mctl_write(ch, MCTL_PROGRAM, 0);
-	mctl_rmw(ch, MCTL_DFI_MISC, ~0x0020u, 0);
-	mctl_rmw(ch, MCTL_PWRCTL, ~0x0800u, 0);
-	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS), 0x30, 0);
-	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS), 3, 1);
+	/* Let them out of the parked state and wait for normal running. */
+	for (ch = 0; ch < channels; ch++)
+		mctl_write(ch, MCTL_PROGRAM, 0);
+	for (ch = 0; ch < channels; ch++)
+		mctl_rmw(ch, MCTL_DFI_MISC, ~0x0020u, 0);
+	for (ch = 0; ch < channels; ch++)
+		mctl_rmw(ch, MCTL_PWRCTL, ~0x0800u, 0);
+	for (ch = 0; ch < channels; ch++) {
+		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS),
+				      0x30, 0);
+		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_STATUS),
+				      3, 1);
+	}
+
 	udelay(50);
 
 	/* Take the request back down. */
-	mctl_rmw(ch, MCTL_DFI_MISC, ~1u, 0);
-	mctl_write(ch, MCTL_PROGRAM, 1);
-	mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
-			      BIT(0), BIT(0));
+	for (ch = 0; ch < channels; ch++)
+		mctl_rmw(ch, MCTL_DFI_MISC, ~1u, 0);
+	for (ch = 0; ch < channels; ch++)
+		mctl_write(ch, MCTL_PROGRAM, 1);
+	for (ch = 0; ch < channels; ch++)
+		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
+				      BIT(0), BIT(0));
 	udelay(2);
 }
 
@@ -3370,10 +3397,14 @@ static void mctl_post_train(const struct dram_para *para,
 	bool two_channels = para->tpr13 & TPR13_TWO_CHANNELS;
 	unsigned int ch, n;
 
-	for (ch = 0; ch < (two_channels ? MCTL_CHANNEL_COUNT : 1); ch++) {
-		mctl_ddrc_read_latency(ch);
-		mctl_exit_training(ch);
+	unsigned int channels = two_channels ? MCTL_CHANNEL_COUNT : 1;
 
+	for (ch = 0; ch < channels; ch++)
+		mctl_ddrc_read_latency(ch);
+
+	mctl_exit_training(channels);
+
+	for (ch = 0; ch < channels; ch++) {
 		mctl_write(ch, MCTL_PROGRAM, 0);
 		mctl_write(ch, MCTL_UNK_208, 0);
 		mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff,
@@ -3474,8 +3505,6 @@ bool mctl_core_init(const struct dram_para *para,
 
 	debug("post-train\n");
 	mctl_post_train(para, config);
-
-
 	debug("ports open\n");
 
 	return true;
