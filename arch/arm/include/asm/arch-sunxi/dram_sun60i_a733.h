@@ -384,7 +384,7 @@
  */
 #define PHY_MICRO_CLK			(PHY_PPGC_BASE + 0x100)
 #define PHY_MICRO_CLK_RUN		0x0003
-#define PHY_MICRO_CLK_DONE		0x0002
+#define PHY_MICRO_CLK_OFF		0x0000
 #define PHY_ACSM_RAM			((uintptr_t)0x0a9e0000)
 #define PHY_ACSM_RAM_BLOCKS		9
 #define PHY_ACSM_RAM_STRIDE		0x200

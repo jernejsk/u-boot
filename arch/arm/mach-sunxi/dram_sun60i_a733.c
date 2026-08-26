@@ -3244,7 +3244,7 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	phy_write(PHY_MASTER_BASE + 0x620, 0x0001);
 	phy_write(PHY_MASTER_BASE + 0x620, 0x0000);
 	phy_write(PHY_MASTER_BASE + 0x622, 0x0001);
-	phy_write(PHY_MICRO_CLK, PHY_MICRO_CLK_DONE);
+	phy_write(PHY_MICRO_CLK, PHY_MICRO_CLK_OFF);
 	phy_write(PHY_APBONLY_BASE + 0x006, 0x0000);
 
 	/*
