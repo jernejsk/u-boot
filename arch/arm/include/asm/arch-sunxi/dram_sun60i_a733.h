@@ -218,7 +218,7 @@
 
 /* Which frequency point the interface is running for. */
 #define MCTL_DFI_MISC_FREQ(n)	((n) << 8)
-#define MCTL_DFI_MISC_FREQ_MASK	0x0f00
+#define MCTL_DFI_MISC_FREQ_MASK	0x1f00
 #define MCTL_DFI_MISC_EXIT_TRAINING	(BIT(12) | BIT(0))
 #define MCTL_DFI_MISC			0x510
 #define MCTL_DFI_MISC_COMPLETE_EN	BIT(0)
