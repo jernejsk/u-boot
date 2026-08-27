@@ -3244,11 +3244,21 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	phy_write(PHY_MASTER_BASE + 0x1e2, 0x2108);
 	phy_write(PHY_MASTER_BASE + 0x1e4, 0x2108);
 
-	phy_write(PHY_DBYTE_BASE + 0x144, 0x0000);
-	phy_write(PHY_DBYTE_BASE + 0x16a, 0x0001);
-	phy_write(PHY_DBYTE_BASE + 0x6174, 0x0001);
-	phy_write(PHY_DBYTE_BASE + 0x6144, 0x0000);
-	phy_write(PHY_DBYTE_BASE + 0x616a, 0x0001);
+	/*
+	 * Every lane has to be told the training is over, not just the
+	 * first and the last: what was here reached two of them by folding
+	 * the lane's stride into the offset, and left the two in between
+	 * with whatever the firmware had put there.
+	 */
+	for (i = 0; i < PHY_DBYTE_COUNT; i++) {
+		uintptr_t d = PHY_DBYTE(i);
+
+		phy_write(d + 0x144, 0x0000);
+		phy_write(d + 0x162, 0x0180);
+		phy_write(d + 0x16a, 0x0001);
+		phy_write(d + 0x172, 0x0001);
+		phy_write(d + 0x174, 0x0001);
+	}
 
 	/*
 	 * The command engine's own memory holds one block per entry it can
