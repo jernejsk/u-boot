@@ -203,11 +203,18 @@ static bool mctl_sys_init(const struct dram_para *para,
 
 	writel(DRAM_CCU_UNK_02C_VALUE, DRAM_CCU_UNK_02C);
 
+	/*
+	 * Both channels are given their clock before either is let out of
+	 * reset: letting the first one go while the second is still dark
+	 * starts it against a fabric that is only half awake.
+	 */
 	for (i = 0; i < MCTL_CHANNEL_COUNT; i++) {
 		writel(DRAM_CCU_CLK_ENABLE, DRAM_CCU_CLK(i));
-		writel(DRAM_CCU_CLK_RELEASE, DRAM_CCU_CLK(i));
 		writel(DRAM_CCU_CLK_LIMIT_VALUE, DRAM_CCU_CLK_LIMIT(i));
 	}
+
+	for (i = 0; i < MCTL_CHANNEL_COUNT; i++)
+		writel(DRAM_CCU_CLK_RELEASE, DRAM_CCU_CLK(i));
 
 	setbits_le32(SYS_DRAM_GATE, SYS_DRAM_GATE_ON);
 
