@@ -670,28 +670,6 @@ static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch,
 	for (n = 0; n < points; n++)
 		mctl_ddrc_bank_init(para, ch, n);
 
-	/*
-	 * The turnaround times the controller was given above still have to
-	 * take in how far apart the lanes came out of the training, which the
-	 * PHY leaves behind as a small table.  Working that table down to the
-	 * handful of numbers wanted here is a per address largest, then a
-	 * smallest across a few of those, and it has not been pinned down
-	 * closely enough to trust in writing yet, so what this board comes out
-	 * with is used directly.  The table is at PHY_DMEM_BASE + 0x026 and is
-	 * only readable with the pattern block switched on.
-	 */
-	{
-		static const struct { u16 off; u32 val; } fix[] = {
-			{ 0x008, 0x070d1211 }, { 0x024, 0x0002040e },
-			{ 0x05c, 0x00180006 }, { 0x060, 0x0010120c },
-			{ 0x584, 0x00080303 },
-			{ 0xd04, 0x00000a0b }, { 0xd08, 0x00001422 },
-		};
-		unsigned int i;
-
-		for (i = 0; i < ARRAY_SIZE(fix); i++)
-			writel(fix[i].val, MCTL_DDRC_BASE(ch, 0) + fix[i].off);
-	}
 
 	mctl_refresh_init(para, ch);
 
