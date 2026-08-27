@@ -497,7 +497,11 @@ static void mctl_ddrc_bank_init(const struct dram_para *para, unsigned int ch,
 
 	ddrc_write(ch, n, 0x580, 0x03000217 | t.t_d8 << 16);
 	ddrc_write(ch, n, 0x584, 0x03031036);
-	ddrc_write(ch, n, 0x588, 0x00180017 | t.t_d8 << 8);
+	/*
+	 * The point the memory runs at reads back later than the rest, so
+	 * it is the one that needs the longer window.
+	 */
+	ddrc_write(ch, n, 0x588, (n ? 0x00180017 : 0x001f0017) | t.t_d8 << 8);
 	ddrc_write(ch, n, 0x590, 0x10080411);
 	ddrc_write(ch, n, 0x594, 0x040c000f);
 	ddrc_write(ch, n, 0x5a0, 0x00020202);
@@ -3544,6 +3548,7 @@ static unsigned long mctl_dram_size(const struct dram_para *para,
 
 unsigned long sunxi_dram_init(void)
 {
+	mdelay(7000);		/* TEMP: let the console adapter enumerate */
 	/* What the memory needs from the rest of the chip. */
 	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
 
