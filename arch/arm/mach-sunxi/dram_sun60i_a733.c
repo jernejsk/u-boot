@@ -495,7 +495,7 @@ static void mctl_ddrc_bank_init(const struct dram_para *para, unsigned int ch,
 	ddrc_write(ch, n, 0xd0c, 0x00400005);
 
 	ddrc_write(ch, n, 0x580, 0x03000217 | t.t_d8 << 16);
-	ddrc_write(ch, n, 0x584, 0x00070303);
+	ddrc_write(ch, n, 0x584, 0x03031036);
 	ddrc_write(ch, n, 0x588, 0x00180017 | t.t_d8 << 8);
 	ddrc_write(ch, n, 0x590, 0x10080411);
 	ddrc_write(ch, n, 0x594, 0x040c000f);
@@ -645,7 +645,7 @@ static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch,
 		static const struct { u16 off; u32 val; } fix[] = {
 			{ 0x008, 0x070d1211 }, { 0x024, 0x0002040e },
 			{ 0x05c, 0x00180006 }, { 0x060, 0x0010120c },
-			{ 0x584, 0x00080303 },
+			{ 0x584, 0x03031036 },
 			{ 0xd04, 0x00000a0b }, { 0xd08, 0x00001422 },
 		};
 		unsigned int i;
