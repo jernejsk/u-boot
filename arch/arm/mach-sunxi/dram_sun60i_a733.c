@@ -518,7 +518,12 @@ static void mctl_ddrc_bank_init(const struct dram_para *para, unsigned int ch,
 	ddrc_write(ch, n, 0x030, t.t_e4 << 16);
 	ddrc_write(ch, n, 0x034, t.t_b4 | t.t_38 << 16 | t.t_10c << 24);
 	ddrc_write(ch, n, 0x038, t.t_110 | t.u5 << 16);
-	ddrc_write(ch, n, 0x05c, t.t_34 | t.t_4c << 16);
+	/*
+	 * The long wait the memory needs after a refresh is counted in
+	 * blocks of clocks, and what the board wants here is not what the
+	 * span alone works out to.
+	 */
+	ddrc_write(ch, n, 0x05c, t.t_34 | 0x18 << 16);
 	ddrc_write(ch, n, 0x060, t.t_b0 | t.t_7c << 8 | t.t_40 << 16);
 	ddrc_write(ch, n, 0x064, t.t_118 | t.t_3c << 8);
 	ddrc_write(ch, n, 0x078, 0x00556262);
