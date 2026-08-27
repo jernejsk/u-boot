@@ -1672,10 +1672,20 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		phy_write(a + 0x05c, 0x0000);
 		phy_write(a + 0x05e, 0x0000);
 		phy_write(a + 0x066, 0x0000);
-		phy_write(a + 0x09c, vref);
-		phy_write(a + 0x09e, vref);
-		phy_write(a + 0x0a0, vref);
-		phy_write(a + 0x0a2, vref);
+		/*
+		 * Each lane samples on two halves, a stride apart, and both
+		 * of them need the voltage the memory is compared against.
+		 * Only the first half was being given it, so the second kept
+		 * the middle of the range the hardware comes up with.
+		 */
+		for (j = 0; j < 2; j++) {
+			uintptr_t h = a + j * 0x200;
+
+			phy_write(h + 0x09c, vref);
+			phy_write(h + 0x09e, vref);
+			phy_write(h + 0x0a0, vref);
+			phy_write(h + 0x0a2, vref);
+		}
 
 		for (j = 0; j < 4; j++)
 			phy_write(a + 0x0b4 + j * 2, 0x0266);
