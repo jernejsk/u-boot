@@ -129,11 +129,25 @@ static u32 trace_flag = 0x600df00d;
 #define TRACE_ARMED 0xa5a5a5a5
 #define trace_on (trace_flag == TRACE_ARMED)
 
+/*
+ * The library reconfigures the clock tree the timer runs from, and once it
+ * has done so the timer based delay never returns: the very first delay the
+ * library asks for after that hangs the machine.  Once the library is
+ * running, count the delay out on the processor instead, which does not care
+ * what the clocks are doing.  The loop is deliberately slow rather than
+ * calibrated: memory initialisation only cares that a delay is long enough.
+ */
 void __wrap_udelay(unsigned long us)
 {
-	if (trace_on && ++trace_udelay % 64 == 0)
-		raw_putc('u');
-	__real_udelay(us);
+	volatile unsigned long i;
+
+	if (!trace_on) {
+		__real_udelay(us);
+		return;
+	}
+
+	for (i = 0; i < us * 300UL + 300UL; i++)
+		barrier();
 }
 
 /*
