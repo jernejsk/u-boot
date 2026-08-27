@@ -240,8 +240,6 @@ static void mctl_sys_release_reset(const struct dram_para *para)
 static void mctl_sys_release_cores(void)
 {
 	setbits_le32(DRAM_CCU_CFG, BIT(4) | BIT(2));
-	setbits_le32(DRAM_CCU_CFG, BIT(1));
-	setbits_le32(DRAM_CCU_CFG, BIT(1) | BIT(0));
 }
 
 static void mctl_write(unsigned int ch, u32 off, u32 val)
