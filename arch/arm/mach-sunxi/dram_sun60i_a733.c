@@ -332,7 +332,13 @@ static bool mctl_com_init(const struct dram_para *para,
  * one nibble per point, but the firmware will not train a point below its
  * own floor, so a point asking for less runs at the floor instead.
  */
-static u32 mctl_pstate_rate(const struct dram_para *para, unsigned int pstate)
+/*
+ * The rate a frequency point actually runs at.  The controller counts its
+ * timings in its own clocks, so they have to follow this and not the rate
+ * the point happens to be trained at.
+ */
+static u32 mctl_pstate_rate_raw(const struct dram_para *para,
+				unsigned int pstate)
 {
 	u32 rate = (para->clk & 0x7fff) << 1;
 	u32 ratio = (para->tpr2 >> (pstate * 8)) & 0x1f;
@@ -340,7 +346,17 @@ static u32 mctl_pstate_rate(const struct dram_para *para, unsigned int pstate)
 	if (ratio)
 		rate = rate * PHY_PSTATE_COUNT / (ratio + 1);
 
-	return max_t(u32, rate, PHY_MIN_TRAIN_RATE);
+	return rate;
+}
+
+/*
+ * The rate the training firmware is told to work at.  It cannot train
+ * below a floor, so the slowest points are trained faster than they run.
+ */
+static u32 mctl_pstate_rate(const struct dram_para *para, unsigned int pstate)
+{
+	return max_t(u32, mctl_pstate_rate_raw(para, pstate),
+		     PHY_MIN_TRAIN_RATE);
 }
 
 /*
@@ -360,7 +376,7 @@ static unsigned int mctl_pstate_divider(const struct dram_para *para,
 /* The rate a frequency point runs the controller at. */
 static unsigned int mctl_ddrc_freq(const struct dram_para *para, unsigned int n)
 {
-	return mctl_pstate_rate(para, n) / 8;
+	return mctl_pstate_rate_raw(para, n) / 8;
 }
 
 /*
