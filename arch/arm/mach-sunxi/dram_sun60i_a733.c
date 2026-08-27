@@ -268,11 +268,6 @@ static void mctl_rmw(unsigned int ch, u32 off, u32 keep, u32 set)
  * Two settings the wrapper only takes once its cores are running: what
  * kind of memory hangs off the channel, and how its queue is arbitrated.
  */
-static void mctl_com_settle_channel(unsigned int ch)
-{
-	mctl_write(ch, MCTL_DEVICE_CFG, MCTL_DEVICE_CFG_LPDDR5);
-	mctl_write(ch, MCTL_QUEUE_CFG, MCTL_QUEUE_CFG_VALUE);
-}
 
 static void mctl_program_open(unsigned int ch);
 static bool mctl_program_commit(unsigned int ch);
@@ -292,6 +287,16 @@ static bool mctl_com_init_channel(const struct dram_para *para,
 	mctl_write(ch, MCTL_BUS_WIDTH,
 		   para->para2 & PARA2_BUS_FULL_WIDTH ? MCTL_BUS_WIDTH_FULL
 						      : MCTL_BUS_WIDTH_HALF);
+
+	/*
+	 * What the channel is and how deep its queue runs are settled before
+	 * the rest of its registers are written, not after: everything that
+	 * follows is taken against them, and the gate has to be open for the
+	 * quasi dynamic ones to be taken at all.
+	 */
+	setbits_le32(MCTL_BASE(ch) + MCTL_QUASI_DYNAMIC_GATE, BIT(0));
+	mctl_write(ch, MCTL_DEVICE_CFG, MCTL_DEVICE_CFG_LPDDR5);
+	mctl_write(ch, MCTL_QUEUE_CFG, MCTL_QUEUE_CFG_VALUE);
 
 	mctl_rmw(ch, MCTL_UNK_010, 0xfffffeff, 0x00000001);
 	mctl_rmw(ch, MCTL_UNK_18c, 0xffffffc0, 0);
@@ -3488,8 +3493,6 @@ bool mctl_core_init(const struct dram_para *para,
 	mctl_sys_release_cores();
 	mctl_sys_release_reset(para);
 
-	for (i = 0; i < mctl_channels(para); i++)
-		mctl_com_settle_channel(i);
 
 	/*
 	 * The memory only answers the training once the chip glue has
