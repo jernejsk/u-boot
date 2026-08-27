@@ -48,6 +48,7 @@ static void mctl_phy_sram_owner(bool microcontroller)
 	phy_write(PHY_MICRO_CONT_MUX_SEL,
 		  microcontroller ? PHY_MICRO_CONT_MUX_SEL_UC
 				  : PHY_MICRO_CONT_MUX_SEL_APB);
+	udelay(1);
 }
 
 /*
