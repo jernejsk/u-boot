@@ -84,8 +84,8 @@
 #define CCU_NSI_CLK_SRC_PERI0_600M	(3 << 24)
 #define CCU_NSI_CLK_GATE		BIT(31)
 #define CCU_NSI_CLK_DEASSERT		BIT(30)
-/* Divide by six, for a hundred megahertz. */
-#define CCU_NSI_CLK_DIV			5
+/* Undivided, the way the memory's own traffic wants it. */
+#define CCU_NSI_CLK_DIV			0
 #define CCU_NSI_CLK_SETUP		(CCU_CLK_UPDATE | CCU_NSI_CLK_DIV)
 #define CCU_NSI_CLK_SOURCE		(CCU_NSI_CLK_GATE | CCU_CLK_UPDATE | \
 					 CCU_NSI_CLK_SRC_PERI0_600M)
