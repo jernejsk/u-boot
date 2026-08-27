@@ -3584,7 +3584,6 @@ static unsigned long mctl_dram_size(const struct dram_para *para,
 
 unsigned long sunxi_dram_init(void)
 {
-	mdelay(7000);		/* TEMP: let the console adapter enumerate */
 	/* What the memory needs from the rest of the chip. */
 	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
 
