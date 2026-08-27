@@ -536,11 +536,7 @@ static void mctl_ddrc_bank_init(const struct dram_para *para, unsigned int ch,
 
 	ddrc_write(ch, n, 0x580, 0x03000217 | t.t_d8 << 16);
 	ddrc_write(ch, n, 0x584, 0x00070303);
-	/*
-	 * The point the memory runs at reads back later than the rest, so
-	 * it is the one that needs the longer window.
-	 */
-	ddrc_write(ch, n, 0x588, (n ? 0x00180017 : 0x001f0017) | t.t_d8 << 8);
+	ddrc_write(ch, n, 0x588, 0x00180017 | t.t_d8 << 8);
 	ddrc_write(ch, n, 0x590, 0x10080411);
 	ddrc_write(ch, n, 0x594, 0x040c000f);
 	ddrc_write(ch, n, 0x5a0, 0x00020202);
@@ -3515,6 +3511,16 @@ bool mctl_core_init(const struct dram_para *para,
 	mctl_phy_save_trained();
 	mctl_phy_mission_band();
 	mctl_phy_dfi_handoff(para);
+
+	/*
+	 * The point the memory ends up running at reads back later than the
+	 * training did, so its window is widened once the training is over
+	 * rather than being wide while the training looks through it.
+	 */
+	for (i = 0; i < mctl_channels(para); i++)
+		clrsetbits_le32(MCTL_DDRC_BASE(i, 0) + MCTL_DDRC_READ_LATENCY,
+				MCTL_DDRC_READ_LATENCY_MASK,
+				0x1f << 16);
 
 	debug("post-train\n");
 	mctl_post_train(para, config);
