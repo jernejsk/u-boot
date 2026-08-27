@@ -269,6 +269,9 @@ static void mctl_com_settle_channel(unsigned int ch)
 	mctl_write(ch, MCTL_QUEUE_CFG, MCTL_QUEUE_CFG_VALUE);
 }
 
+static void mctl_program_open(unsigned int ch);
+static bool mctl_program_commit(unsigned int ch);
+
 static bool mctl_com_init_channel(const struct dram_para *para,
 				  const struct dram_config *config,
 				  unsigned int ch)
@@ -303,6 +306,21 @@ static bool mctl_com_init_channel(const struct dram_para *para,
 
 	/* Quasi dynamic registers may only be written while this is low. */
 	mctl_rmw(ch, MCTL_QUASI_DYNAMIC_GATE, (u32)~MCTL_QUASI_DYNAMIC_OPEN, 0);
+
+	/*
+	 * The interface is walked through two settings before the PHY is
+	 * given the bus, and neither of them counts until the controller
+	 * has been told to take it and has answered that it did.  Writing
+	 * the values alone leaves the interface where it started.
+	 */
+	mctl_program_open(ch);
+	mctl_rmw(ch, MCTL_DFI_MISC, ~0x00030011u, MCTL_DFI_MISC_WRITE_MR);
+	if (!mctl_program_commit(ch))
+		return false;
+
+	mctl_rmw(ch, MCTL_DFI_MISC, ~0x00030001u, MCTL_DFI_MISC_START_VAL);
+	if (!mctl_program_commit(ch))
+		return false;
 
 	/*
 	 * The controller is only configured here, never started: while the
