@@ -55,7 +55,6 @@
 #define DRAM_CCU_CLK_ENABLE		0x103
 #define DRAM_CCU_CLK_RELEASE		0x107
 #define DRAM_CCU_CLK_LIMIT_VALUE	0x13ff
-#define DRAM_CCU_AXI_PORT_ENABLE	(BIT(4) | BIT(0))
 
 /* The one bit the SoC's own clock controller holds over the DRAM. */
 #define CCU_DRAM_GATE			((uintptr_t)0x07010250)
@@ -269,10 +268,15 @@
 #define NSI_MASTER_PORT_MASK_OFS	0x004
 #define NSI_MASTER_PORT_ON		0x00000001
 #define NSI_MASTER_PORT_ALL		0x0000ffff
-#define NSI_QOS_READ			(NSI_BASE + 0x4490)
+/*
+ * Each port group has a pair of these, one for reads and one for writes, and
+ * both halves of both pairs want setting.
+ */
+#define NSI_QOS_READ(n)			(NSI_BASE + 0x4490 + (n) * 0x200)
 #define NSI_QOS_READ_VALUE		0x10102010
-#define NSI_QOS_WRITE			(NSI_BASE + 0x4694)
+#define NSI_QOS_WRITE(n)		(NSI_BASE + 0x4494 + (n) * 0x200)
 #define NSI_QOS_WRITE_VALUE		0x08081008
+#define NSI_QOS_GROUPS			2
 #define NSI_DRAM_PORT			(NSI_BASE + 0x4818)
 #define NSI_DRAM_PORT_OPEN		0x8002
 #define NSI_DRAM_PORT_MASK		(NSI_BASE + 0x481c)

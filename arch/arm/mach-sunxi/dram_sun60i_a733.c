@@ -3407,8 +3407,10 @@ static void mctl_post_train(const struct dram_para *para,
 			writel(NSI_MASTER_PORT_ON, port);
 		}
 
-		writel(NSI_QOS_READ_VALUE, NSI_QOS_READ);
-		writel(NSI_QOS_WRITE_VALUE, NSI_QOS_WRITE);
+		for (n = 0; n < NSI_QOS_GROUPS; n++) {
+			writel(NSI_QOS_READ_VALUE, NSI_QOS_READ(n));
+			writel(NSI_QOS_WRITE_VALUE, NSI_QOS_WRITE(n));
+		}
 	} else {
 		writel(1, NSI_SINGLE_CHANNEL_PORT);
 		writel(1, NSI_SINGLE_CHANNEL_PORT_HIGH);
