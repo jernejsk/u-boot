@@ -1044,6 +1044,8 @@ static bool mctl_phy_get_mail(u32 *mail)
  * one is what matters.  There is nothing to retry here either way: the
  * firmware does its own retries before it answers.
  */
+static void mctl_phy_read_latency(unsigned int pstate);
+
 static bool mctl_phy_train_pstate(unsigned int pstate)
 {
 	unsigned long tmo = timer_get_us() + PHY_TRAIN_TIMEOUT_US;
@@ -1080,6 +1082,7 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 		if (mail == PHY_TRAINING_COMPLETE) {
 			/* Park it, as a working board leaves it. */
 			phy_write(PHY_MICRO_RESET, PHY_MICRO_RESET_STALLED);
+			mctl_phy_read_latency(pstate);
 			return true;
 		}
 
@@ -1112,6 +1115,78 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 	debug("DRAM: pstate %u training never finished\n", pstate);
 
 	return false;
+}
+
+/*
+ * What the firmware measured the memory to answer in, one byte per lane for
+ * reads and another for writes.  It reports this through the message block
+ * and wipes it once the interface is handed over, so it has to be taken
+ * while the point that has just trained still owns it.
+ */
+/*
+ * Given a value that says nothing has been measured yet, so that they are
+ * held in the loaded section rather than the zeroed one: this runs before
+ * the SPL clears that, and anything kept there would be read as whatever
+ * the memory happened to hold.
+ */
+#define PHY_LATENCY_UNSET	0xffffffff
+
+static u32 phy_read_latency = PHY_LATENCY_UNSET;
+static u32 phy_write_latency = PHY_LATENCY_UNSET;
+
+static u32 msg_max_byte(u32 off)
+{
+	u32 best = 0;
+	unsigned int i;
+
+	for (i = 0; i < PHY_LATENCY_LANES; i++) {
+		u32 v = phy_read(PHY_MSGBLOCK_BASE + off + (i & ~1u)) >>
+			((i & 1) * 8);
+
+		best = max(best, v & 0xff);
+	}
+
+	return best;
+}
+
+static void mctl_phy_read_latency(unsigned int pstate)
+{
+	/* Only the point the memory runs on is worth keeping. */
+	if (pstate != 0)
+		return;
+
+	mctl_phy_sram_owner(false);
+	phy_read_latency = msg_max_byte(PHY_MSGBLOCK_READ_LATENCY);
+	phy_write_latency = msg_max_byte(PHY_MSGBLOCK_WRITE_LATENCY);
+	mctl_phy_sram_owner(true);
+}
+
+/*
+ * The windows worked out before the training ran assumed the memory would
+ * answer as fast as it can.  It answers a little later than that, by an
+ * amount only the training can measure, so the point the board runs on has
+ * that measurement added to every window that waits on an answer.  Left
+ * out, each of them is short by the delay the lanes actually found.
+ */
+static void mctl_ddrc_apply_latency(unsigned int ch)
+{
+	u32 rd = phy_read_latency, wr = phy_write_latency;
+
+	/* Without a measurement, leave the windows as they were worked out. */
+	if (rd == PHY_LATENCY_UNSET || wr == PHY_LATENCY_UNSET)
+		return;
+
+	/* The windows only take a new value while the door is open. */
+	mctl_program_open(ch);
+
+	ddrc_rmw(ch, 0, 0x008, ~0xff00u, (rd + 0x10) << 8);
+	ddrc_rmw(ch, 0, 0x060, ~0xff0000u, (rd + 0x0e) << 16);
+	ddrc_rmw(ch, 0, 0x024, ~0xffu, wr + 0x0d);
+	ddrc_rmw(ch, 0, 0x584, ~0xff0000u, (wr + 0x07) << 16);
+	ddrc_rmw(ch, 0, 0xd04, ~0xff00u, (wr + 0x09) << 8);
+	ddrc_rmw(ch, 0, 0xd08, ~0xffffu, (rd + 0x12) << 8 | (wr + 0x21));
+
+	mctl_program_commit(ch);
 }
 
 /*
@@ -3359,6 +3434,9 @@ bool mctl_core_init(const struct dram_para *para,
 			if (!mctl_train_pstate(para, config, order[i]))
 				return false;
 	}
+
+	for (i = 0; i < mctl_channels(para); i++)
+		mctl_ddrc_apply_latency(i);
 
 	mctl_phy_save_trained();
 	mctl_phy_mission_band();

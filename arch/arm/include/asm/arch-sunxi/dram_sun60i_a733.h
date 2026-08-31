@@ -410,6 +410,10 @@
 
 /* The window the firmware leaves its per lane results in. */
 #define PHY_DBYTE_MAILBOX		((uintptr_t)0x0a982000)
+#define PHY_MSGBLOCK_BASE		((uintptr_t)0x0a9b0000)
+#define PHY_MSGBLOCK_READ_LATENCY	0x028
+#define PHY_MSGBLOCK_WRITE_LATENCY	0x02c
+#define PHY_LATENCY_LANES		4
 #define PHY_DBYTE_MAILBOX_SIZE		0x2000
 
 /* A register in a block the vendor code otherwise never touches. */
