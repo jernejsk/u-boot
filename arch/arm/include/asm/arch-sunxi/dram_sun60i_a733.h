@@ -529,7 +529,8 @@
 #define PARA1_COLUMNS(x)		((x) & 0xf)
 #define PARA1_ROWS(x)			(((x) >> 4) & 0xff)
 #define PARA1_BANK_CODE(x)		(((x) >> 12) & 3)
-#define PARA1_RANKS(x)			(((x) >> 14) & 3)
+/* Not the ranks: the groups the banks are gathered into. */
+#define PARA1_BANK_GROUPS(x)		(((x) >> 14) & 3)
 
 /* PARA2 says how the memory is populated. */
 #define PARA2_DUAL_RANK			BIT(0)

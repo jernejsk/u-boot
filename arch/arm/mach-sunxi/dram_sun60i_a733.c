@@ -632,28 +632,24 @@ static bool mctl_addrmap_init(const struct dram_para *para, unsigned int ch,
 	unsigned int bank = PARA1_BANK_CODE(para->para1);
 	unsigned int width = PARA2_WIDTH_BITS(para->para2);
 	unsigned int col = config->cols;
-	unsigned int rank = config->ranks;
-	unsigned int spread = rank + bank + col;
+	unsigned int groups = config->ranks;
+	unsigned int spread = groups + bank + col;
 	unsigned int row_base = spread - 6;
 	unsigned int bank_group, rank_row;
 
 	mctl_program_open(ch);
-	if (rank != 2) {
-		debug("DRAM: no address map for %u ranks\n", rank);
-		return false;
-	}
 
-	bank_group = col - 3 + rank;
-	rank_row = rank + width;
+	bank_group = col - 3 + groups;
+	rank_row = groups + width;
 
 	addrmap_write(ch, 1, (spread + 8) |
 			     MCTL_ADDRMAP_UNUSED_6BIT << 8);
 	addrmap_write(ch, 3, bank_group | bank_group << 8 |
 			     MCTL_ADDRMAP_UNUSED_6BIT << 16);
 	addrmap_write(ch, 4, 1 | 1 << 8);
-	addrmap_write(ch, 5, rank | rank << 8 | rank << 16 |
+	addrmap_write(ch, 5, groups | groups << 8 | groups << 16 |
 			     MCTL_ADDRMAP_UNUSED_5BIT << 24);
-	addrmap_write(ch, 6, rank << 8 | rank << 16 | rank << 24);
+	addrmap_write(ch, 6, groups << 8 | groups << 16 | groups << 24);
 	addrmap_write(ch, 7, bank_group | bank_group << 8 |
 			     MCTL_ADDRMAP_UNUSED_5BIT << 16 |
 			     MCTL_ADDRMAP_UNUSED_5BIT << 24);
@@ -3523,7 +3519,7 @@ unsigned long sunxi_dram_init(void)
 	struct dram_config config = {
 		.cols		= PARA1_COLUMNS(para.para1),
 		.rows		= PARA1_ROWS(para.para1),
-		.ranks		= PARA1_RANKS(para.para1),
+		.ranks		= PARA1_BANK_GROUPS(para.para1),
 		.bus_full_width	= !!(para.para2 & PARA2_BUS_FULL_WIDTH),
 	};
 
