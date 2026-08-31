@@ -1882,6 +1882,16 @@ static bool mctl_train_pstate(const struct dram_para *para,
 			      const struct dram_config *config,
 			      unsigned int pstate)
 {
+	/*
+	 * Take the registers back from the firmware before writing any of
+	 * them: it still owns them from the point trained before this one,
+	 * and while it does every write here is dropped on the floor.  Only
+	 * the first point trained was getting its settings, and every point
+	 * after it, the one the memory ends up running at included, was
+	 * trained against whatever the first one left behind.
+	 */
+	mctl_phy_sram_owner(false);
+
 	mctl_phy_config_pstate(para, pstate);
 	mctl_phy_dfi_pstate(para, pstate);
 
