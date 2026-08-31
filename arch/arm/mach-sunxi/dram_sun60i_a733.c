@@ -952,7 +952,7 @@ static bool mctl_phy_write_message_block(const struct dram_para *para,
 
 	msg_write(block, MSG_PLL_BYPASS, 4);
 	msg_write(block, MSG_DRAM_TYPE, 4);
-	msg_write(block, MSG_HDT_CTRL, MSG_HDT_CTRL_QUIET);
+	msg_write(block, MSG_HDT_CTRL, 0x05);
 	msg_write(block, MSG_PHY_CFG, 2);
 	msg_write(block, MSG_UNK_010, (para->tpr10 >> 16) & 0x1fff);
 	msg_write(block, MSG_X16_PRESENT, para->tpr10 & BIT(31) ? 0xf : 0);
@@ -1071,6 +1071,9 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 			return false;
 		}
 
+		if (pstate == 0)
+			printf(" M%x", mail);
+
 		if (mail == PHY_TRAINING_COMPLETE) {
 			/* Park it, as a working board leaves it. */
 			phy_write(PHY_MICRO_RESET, PHY_MICRO_RESET_STALLED);
@@ -1087,11 +1090,15 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 			if (!mctl_phy_get_mail(&count))
 				return false;
 
+			printf("\n<%u:%u", count >> 16, count & 0xffff);
 			count &= 0xffff;
 
-			while (count--)
+			while (count--) {
 				if (!mctl_phy_get_mail(&arg))
 					return false;
+				printf(" %x", arg);
+			}
+			printf(">");
 
 			continue;
 		}
