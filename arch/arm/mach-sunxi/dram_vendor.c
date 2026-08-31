@@ -26,7 +26,8 @@
 #include <linux/types.h>
 
 /* The library's entry point.  Returns the size it found, or zero. */
-#define RUN_MINE 0
+#define CONSOLE_WAIT_MS 5000
+#define RUN_MINE 1
 
 int init_DRAM(int type, void *para);
 void mctl_sys_init(void *para);
@@ -37,7 +38,7 @@ void mctl_sys_init(void *para);
  */
 static void raw_putc(char c);
 
-static u8 vendor_para[208] __aligned(8) = {
+u8 vendor_para[208] __aligned(8) = {
 	0x08, 0x07, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00,
 	0x0e, 0x0e, 0x0e, 0x0e, 0x0f, 0x0f, 0x0f, 0x0f,
 	0x0f, 0x0e, 0x03, 0xec, 0x00, 0x00, 0x00, 0x00,
@@ -127,7 +128,7 @@ static unsigned int trace_udelay, trace_memcpy, trace_memset, trace_div;
  * Non-zero initialised so it lands in .data rather than .bss: the flag has
  * to be trustworthy before anything has cleared the BSS.
  */
-static u32 trace_flag = 0x600df00d;
+u32 trace_flag = 0x600df00d;
 #define TRACE_ARMED 0xa5a5a5a5
 #define trace_on (trace_flag == TRACE_ARMED)
 
@@ -222,6 +223,28 @@ static void __maybe_unused console_kick(void)
 	writel(0x07, uart + 0x08);	/* fifos on and emptied */
 }
 
+void phy_dump(const char *tag)
+{
+	static const struct { uintptr_t base; unsigned int len; char id; } b[] = {
+		{ 0x0a920000, 0x0400, '0' }, { 0x0a922000, 0x0400, '1' },
+		{ 0x0a924000, 0x0400, '2' }, { 0x0a926000, 0x0400, '3' },
+		{ 0x0a940000, 0x0800, 'M' },
+		{ 0x0a960000, 0x0800, 'X' }, { 0x0a962000, 0x0800, 'Y' },
+	};
+	unsigned int n, o;
+
+	writew(0, 0x0aaa0000);
+	udelay(1);
+	for (n = 0; n < ARRAY_SIZE(b); n++) {
+		printf("PHY%s%c", tag, b[n].id);
+		for (o = 0; o < b[n].len; o += 2)
+			if (readw(b[n].base + o))
+				printf(" %04x=%04x", o, readw(b[n].base + o));
+		printf("\n");
+	}
+	printf("PHYEND\n");
+}
+
 unsigned long sunxi_dram_init(void)
 {
 	int size;
@@ -246,6 +269,7 @@ unsigned long sunxi_dram_init(void)
 	 * before it calls the library. */
 	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
 
+	mdelay(CONSOLE_WAIT_MS);	/* let the console adapter enumerate */
 	printf("DRAM: vendor library\n");
 	raw_putc('<');
 	trace_flag = TRACE_ARMED;
@@ -280,6 +304,16 @@ unsigned long sunxi_dram_init(void)
 
 	if (size <= 0)
 		return 0;
+
+	{
+		/* take the CSR bus back, or the PHY answers zero */
+		writew(0, 0x0aaa0000);
+		udelay(1);
+		printf("AC ch0 660=%04x  ch1 660=%04x  ch0 65e=%04x "
+		       "ch1 65e=%04x\n",
+		       readw(0x0a960660), readw(0x0a962660),
+		       readw(0x0a96065e), readw(0x0a96265e));
+	}
 
 	{
 		volatile u32 *q = (volatile u32 *)CFG_SYS_SDRAM_BASE;
