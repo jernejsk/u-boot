@@ -136,7 +136,6 @@ static void mctl_sys_prologue(const struct dram_para *para)
 	setbits_le32(CCU_DRAM0_BGR, CCU_DRAM0_BGR_GATE);
 
 	clrsetbits_le32(DRAM_CCU_CFG, 0x2600, DRAM_CCU_CFG_PREPARE);
-	udelay(1);
 	clrsetbits_le32(DRAM_CCU_CFG, 0x100, DRAM_CCU_CFG_PREPARE2);
 
 	/* The PLL may not be reprogrammed while anything runs from it. */
@@ -222,7 +221,6 @@ static bool mctl_sys_init(const struct dram_para *para,
 	udelay(10000);
 
 	setbits_le32(CCU_DRAM_GATE, CCU_DRAM_GATE_ENABLE);
-	udelay(10);
 
 	return true;
 }
