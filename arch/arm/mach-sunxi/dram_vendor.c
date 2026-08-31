@@ -306,6 +306,28 @@ unsigned long sunxi_dram_init(void)
 		return 0;
 
 	{
+		/* ask each channel's memory who it is */
+		unsigned int c;
+
+		for (c = 0; c < 2; c++) {
+			uintptr_t b = 0x0a110000 + c * 0x400000;
+			unsigned int t;
+
+			for (t = 0; t < 100000; t++)
+				if (!(readl(b + 0x90) & 1))
+					break;
+			writel(0x11, b + 0x80);
+			writel(5 << 8, b + 0x84);
+			writel(0x80000011, b + 0x80);
+			for (t = 0; t < 100000; t++)
+				if (!(readl(b + 0x80) & 0x80000000))
+					break;
+			printf("MR5 ch%u = %08x\n", c,
+			       readl(c ? 0x0a020040 : 0x0a02002c));
+		}
+	}
+
+	{
 		/* take the CSR bus back, or the PHY answers zero */
 		writew(0, 0x0aaa0000);
 		udelay(1);
