@@ -26,6 +26,8 @@
 #include <linux/types.h>
 
 /* The library's entry point.  Returns the size it found, or zero. */
+#define RUN_MINE 0
+
 int init_DRAM(int type, void *para);
 void mctl_sys_init(void *para);
 
@@ -265,14 +267,34 @@ unsigned long sunxi_dram_init(void)
 
 
 
-	size = init_DRAM(0, vendor_para);
+	if (RUN_MINE) {
+		extern unsigned long mine_dram_init(void);
+
+		trace_flag = 0;		/* our driver wants real delays */
+		size = mine_dram_init() >> 20;
+	} else {
+		size = init_DRAM(0, vendor_para);
+	}
 	raw_putc('>');
 	printf("DRAM: vendor library returned %d\n", size);
 
 	if (size <= 0)
 		return 0;
 
-	mctl_memtest(size > 6144 ? 6144 : size);
+	{
+		volatile u32 *q = (volatile u32 *)CFG_SYS_SDRAM_BASE;
+		unsigned int k, bad = 0;
+
+		for (k = 0; k < 0x10000; k++)
+			q[k] = k * 0x01010101u;
+		for (k = 0; k < 0x10000; k++)
+			if (q[k] != k * 0x01010101u)
+				bad++;
+		printf("DENSE %u bad of %u ", bad, 0x10000);
+		for (k = 0; k < 48; k++)
+			printf("%c", q[k] == k * 0x01010101u ? 'o' : '.');
+		printf("\n");
+	}
 
 	return (unsigned long)size << 20;
 }

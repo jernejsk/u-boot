@@ -52,8 +52,11 @@ obj-$(CONFIG_DRAM_SUN50I_H616)	+= dram_timings/
 obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_sun50i_a133.o
 obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_timings/
 obj-$(CONFIG_MACH_SUN55I_A523)	+= dram_sun55i_a523.o dram_dw_helpers.o
-ifndef CONFIG_SUNXI_DRAM_VENDOR_LIB
 obj-$(CONFIG_DRAM_SUN60I_A733)	+= dram_sun60i_a733.o dram_sun60i_a733_fw.o dram_dw_helpers.o
+ifdef CONFIG_SUNXI_DRAM_VENDOR_LIB
+CFLAGS_dram_sun60i_a733.o += -Dsunxi_dram_init=mine_dram_init -Dmctl_core_init=mine_core_init
+endif
+ifndef CONFIG_SUNXI_DRAM_VENDOR_LIB
 endif
 
 # DIAGNOSTIC: swap this tree's DRAM driver for the vendor's prebuilt one.
