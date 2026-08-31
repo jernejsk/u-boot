@@ -3422,7 +3422,7 @@ static void mctl_post_train(const struct dram_para *para,
 	for (ch = 0; ch < channels; ch++)
 		mctl_write(ch, MCTL_UNK_208, 0);
 	for (ch = 0; ch < channels; ch++)
-		mctl_rmw(ch, MCTL_DFI_MISC, 0xffffffff,
+		mctl_rmw(ch, MCTL_DFI_MISC, (u32)~MCTL_DFI_MISC_FSP,
 			 MCTL_DFI_MISC_FSP_ONE);
 	for (ch = 0; ch < channels; ch++)
 		mctl_await_completion((u32 *)(MCTL_BASE(ch) + MCTL_PROGRAM_ACK),
