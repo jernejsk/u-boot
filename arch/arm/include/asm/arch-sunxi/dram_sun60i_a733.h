@@ -20,7 +20,7 @@
 #define SYS_CFG_DRAM_CTL		((uintptr_t)0x03000160)
 #define SYS_CFG_DRAM_CTL_ON		(BIT(8) | BIT(13))
 #define SYS_CFG_DRAM_SEL		((uintptr_t)0x03000168)
-#define SYS_CFG_DRAM_SEL_HANDOVER	(0xff000000 | 0xff)
+#define SYS_CFG_DRAM_SEL_HANDOVER	0xff
 
 /* The system side of the memory's supply of clocks. */
 #define SYS_DRAM_GATE			((uintptr_t)0x07010250)
