@@ -226,6 +226,8 @@ static void __maybe_unused console_kick(void)
 void phy_dump(const char *tag)
 {
 	static const struct { uintptr_t base; unsigned int len; char id; } b[] = {
+		{ 0x0aa40000, 0x2000, 'A' }, { 0x0aa20000, 0x2000, 'I' },	/* ACSM registers and operand RAM */
+		{ 0x0aaa0000, 0x0040, 'P' },	/* APBONLY */
 		{ 0x0a920000, 0x0400, '0' }, { 0x0a922000, 0x0400, '1' },
 		{ 0x0a924000, 0x0400, '2' }, { 0x0a926000, 0x0400, '3' },
 		{ 0x0a940000, 0x0800, 'M' },
@@ -326,6 +328,8 @@ unsigned long sunxi_dram_init(void)
 			       readl(c ? 0x0a020040 : 0x0a02002c));
 		}
 	}
+
+	phy_dump(RUN_MINE ? "mine" : "lib");
 
 	{
 		/* take the CSR bus back, or the PHY answers zero */
