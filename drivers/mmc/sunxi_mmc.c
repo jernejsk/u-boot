@@ -719,7 +719,24 @@ static int sunxi_mmc_probe(struct udevice *dev)
 	ccu_reg = (u32 *)(uintptr_t)ofnode_get_addr(args.node);
 
 	priv->mmc_no = ((uintptr_t)priv->reg - SUNXI_MMC0_BASE) / 0x1000;
-	priv->mclkreg = (void *)ccu_reg + get_mclk_offset() + priv->mmc_no * 4;
+
+	if (IS_ENABLED(CONFIG_MACH_SUN60I_A733)) {
+		/*
+		 * The A733 does not describe its card clocks in the tree, and
+		 * keeps each controller's clock a stride apart rather than one
+		 * word apart, with a gating and reset register of its own.
+		 */
+		void *ccm = (void *)SUNXI_CCM_BASE;
+
+		priv->mclkreg = ccm + CCU_MMC0_CLK_CFG + priv->mmc_no * 0x10;
+		setbits_le32(ccm + CCU_A733_MMC_BGR(priv->mmc_no),
+			     CCU_A733_MMC_GATE);
+		setbits_le32(ccm + CCU_A733_MMC_BGR(priv->mmc_no),
+			     CCU_A733_MMC_RESET);
+	} else {
+		priv->mclkreg = (void *)ccu_reg + get_mclk_offset() +
+				priv->mmc_no * 4;
+	}
 
 	ret = clk_get_by_name(dev, "ahb", &gate_clk);
 	if (!ret)
