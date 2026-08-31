@@ -509,8 +509,9 @@ static void mctl_ddrc_bank_init(const struct dram_para *para, unsigned int ch,
 				unsigned int n)
 {
 	struct mctl_ddrc_timings t;
+	unsigned int freq = mctl_ddrc_freq(para, n);
 
-	mctl_ddrc_compute(para, mctl_ddrc_freq(para, n), &t);
+	mctl_ddrc_compute(para, freq, &t);
 
 	ddrc_write(ch, n, 0x000, t.t_f8 | t.t_8c << 8 | t.t_c8 << 16 |
 			  t.t_ec << 24);
@@ -529,11 +530,16 @@ static void mctl_ddrc_bank_init(const struct dram_para *para, unsigned int ch,
 	ddrc_write(ch, n, 0x034, t.t_b4 | t.t_38 << 16 | t.t_10c << 24);
 	ddrc_write(ch, n, 0x038, t.t_110 | t.u5 << 16);
 	/*
-	 * The long wait the memory needs after a refresh is counted in
-	 * blocks of clocks, and what the board wants here is not what the
-	 * span alone works out to.
+	 * The long wait after a refresh is counted in blocks of a thousand
+	 * odd clocks, and the count is kept to sixteen bits before it is
+	 * divided down.  The span is long enough to run past sixteen bits
+	 * at every rate the board uses, so what lands here climbs and
+	 * falls again rather than following the rate, and a single figure
+	 * cannot stand in for it.
 	 */
-	ddrc_write(ch, n, 0x05c, t.t_34 | 0x18 << 16);
+	ddrc_write(ch, n, 0x05c, t.t_34 |
+		   DIV_ROUND_UP(mctl_ns_to_clk(200000, freq) & 0xffff,
+				1024) << 16);
 	ddrc_write(ch, n, 0x060, t.t_b0 | t.t_7c << 8 | t.t_40 << 16);
 	ddrc_write(ch, n, 0x064, t.t_118 | t.t_3c << 8);
 	ddrc_write(ch, n, 0x078, 0x00556262);
