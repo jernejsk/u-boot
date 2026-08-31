@@ -532,6 +532,18 @@
 /* Not the ranks: the groups the banks are gathered into. */
 #define PARA1_BANK_GROUPS(x)		(((x) >> 14) & 3)
 
+/* What the memory is brought up as while it is being worked out. */
+#define MCTL_PROBE_COLUMNS		0xb0eb
+#define MCTL_PROBE_COLUMNS_X		0x30eb
+#define MCTL_PROBE_ROWS			0x6118
+#define MCTL_PROBE_ROWS_X		0x2118
+#define MCTL_PROBE_ROWS_TOP		0x6128
+#define MCTL_PROBE_ROWS_TOP_X		0x2128
+#define MCTL_MIN_COLUMNS		7
+#define MCTL_MAX_COLUMNS		11
+#define MCTL_MIN_ROWS			12
+#define MCTL_MAX_ROWS			17
+
 /* PARA2 says how the memory is populated. */
 #define PARA2_DUAL_RANK			BIT(0)
 #define PARA2_BUS_FULL_WIDTH		BIT(12)

@@ -3511,32 +3511,136 @@ static unsigned long mctl_dram_size(const struct dram_para *para,
 	return size << 20;
 }
 
+/*
+ * Every cell is left holding its own address, so a cell that answers for
+ * another one is plain to see.
+ */
+static void mctl_probe_write(void)
+{
+	u32 *p = (u32 *)CFG_SYS_SDRAM_BASE;
+	unsigned int i;
+
+	for (i = 0; i < 16; i++, p++)
+		writel(i & 1 ? (ulong)p : ~(ulong)p, p);
+}
+
+/* Whether what is a step away answers as what was left at the bottom. */
+static bool mctl_probe_wraps(ulong step)
+{
+	u32 *p = (u32 *)CFG_SYS_SDRAM_BASE;
+	unsigned int i;
+
+	for (i = 0; i < 16; i++, p++)
+		if (readl((u8 *)p + step) != (u32)(i & 1 ? (ulong)p :
+						   ~(ulong)p))
+			return false;
+
+	return true;
+}
+
+/* Bring the memory up as one shape and leave the pattern in it. */
+static bool mctl_probe_pass(const struct dram_para *para,
+			    struct dram_config *config, u32 para1)
+{
+	struct dram_para probe = *para;
+
+	probe.para1 = para1;
+	config->cols = PARA1_COLUMNS(para1);
+	config->rows = PARA1_ROWS(para1);
+	config->ranks = PARA1_BANK_GROUPS(para1);
+
+	if (!mctl_core_init(&probe, config))
+		return false;
+
+	mctl_probe_write();
+
+	return true;
+}
+
+/*
+ * What the memory turns out to be.  It is brought up wider and deeper than
+ * any part can be, and the lines it does not have give themselves away by
+ * answering for the bottom of memory.  The columns are found first because
+ * the rows are placed by how many of them there are.
+ */
+static void mctl_detect_geometry(struct dram_para *para,
+				 struct dram_config *config)
+{
+	bool wide = para->type == SUNXI_DRAM_TYPE_LPDDR5;
+	unsigned int chan = para->tpr13 & TPR13_TWO_CHANNELS ? 1 : 0;
+	u32 first = wide ? MCTL_PROBE_COLUMNS : MCTL_PROBE_COLUMNS_X;
+	u32 second = wide ? MCTL_PROBE_ROWS : MCTL_PROBE_ROWS_X;
+	u32 third = wide ? MCTL_PROBE_ROWS_TOP : MCTL_PROBE_ROWS_TOP_X;
+	unsigned int base, cols, rows, groups, banks;
+
+	/* A line goes to the bank when the memory is the narrow sort. */
+	base = ((para->para2 & 0xf) ? 1 : 2) + PARA1_BANK_GROUPS(first) + chan;
+
+	if (!mctl_probe_pass(para, config, first))
+		return;
+
+	/*
+	 * A line that is answered for is a line the memory does not have,
+	 * so the bank groups are counted by how many of the two lowest
+	 * lines above a burst it keeps to itself.
+	 */
+	if (mctl_probe_wraps(0x80 << chan))
+		groups = 0;
+	else if (mctl_probe_wraps(0x100 << chan))
+		groups = 1;
+	else
+		groups = 2;
+
+	for (cols = MCTL_MIN_COLUMNS; cols < MCTL_MAX_COLUMNS; cols++)
+		if (mctl_probe_wraps(1UL << (base + cols)))
+			break;
+
+	banks = mctl_probe_wraps(1UL << (base + 13)) ? 2 : 3;
+
+	/*
+	 * The rows sit ten lines above the columns, so what places them is
+	 * the count the columns were found with, not the shape this pass
+	 * is brought up in.
+	 */
+	base += 10;
+
+	if (!mctl_probe_pass(para, config, second))
+		return;
+
+	for (rows = MCTL_MIN_ROWS; rows < MCTL_MAX_ROWS; rows++)
+		if (mctl_probe_wraps(1UL << (base + rows)))
+			break;
+
+	/* One line further than that pass can reach is looked for alone. */
+	if (rows == MCTL_MAX_ROWS &&
+	    mctl_probe_pass(para, config, third) &&
+	    mctl_probe_wraps(1UL << (base + MCTL_MAX_ROWS)))
+		rows++;
+
+	para->para1 = cols | groups << 14 | banks << 12 | rows << 4;
+	config->cols = cols;
+	config->rows = rows;
+	config->ranks = groups;
+
+	debug("DRAM: %u columns, %u rows, %u bank groups, bank code %u\n",
+	      cols, rows, groups, banks);
+}
+
 unsigned long sunxi_dram_init(void)
 {
 	/* What the memory needs from the rest of the chip. */
 	setbits_le32(SYS_CFG_DRAM_CTL, SYS_CFG_DRAM_CTL_ON);
 
+	struct dram_para found = para;
 	struct dram_config config = {
-		.cols		= PARA1_COLUMNS(para.para1),
-		.rows		= PARA1_ROWS(para.para1),
-		.ranks		= PARA1_BANK_GROUPS(para.para1),
 		.bus_full_width	= !!(para.para2 & PARA2_BUS_FULL_WIDTH),
 	};
 
-	/*
-	 * The board's own parameters are taken as given.  Probing for the
-	 * geometry means bringing the memory up in configurations the
-	 * address map has no encoding for, which this controller does not
-	 * take kindly to.
-	 */
-	if (!mctl_core_init(&para, &config))
+	/* Ask the memory what it is rather than taking the board's word. */
+	mctl_detect_geometry(&found, &config);
+
+	if (!mctl_core_init(&found, &config))
 		return 0;
 
-	debug("sizing\n");
-	debug("DRAM: %u columns, %u rows, %u ranks, %u bit bus\n",
-	      config.cols, config.rows, config.ranks,
-	      config.bus_full_width ? 32 : 16);
-
-
-	return mctl_dram_size(&para, &config);
+	return mctl_dram_size(&found, &config);
 }
