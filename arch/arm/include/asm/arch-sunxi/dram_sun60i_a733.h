@@ -22,9 +22,9 @@
 #define SYS_CFG_DRAM_SEL		((uintptr_t)0x03000168)
 #define SYS_CFG_DRAM_SEL_HANDOVER	0xff
 
-/* The system side of the memory's supply of clocks. */
-#define SYS_DRAM_GATE			((uintptr_t)0x07010250)
-#define SYS_DRAM_GATE_ON		BIT(0)
+/* The bit the always-on block holds over the memory's supply of clocks. */
+#define PRCM_DRAM_GATE			((uintptr_t)0x07010250)
+#define PRCM_DRAM_GATE_ON		BIT(0)
 
 #define DRAM_CCU_BASE			((uintptr_t)0x0a020000)
 #define DRAM_CCU_CFG			(DRAM_CCU_BASE + 0x010)
@@ -55,10 +55,6 @@
 #define DRAM_CCU_CLK_ENABLE		0x103
 #define DRAM_CCU_CLK_RELEASE		0x107
 #define DRAM_CCU_CLK_LIMIT_VALUE	0x13ff
-
-/* The one bit the SoC's own clock controller holds over the DRAM. */
-#define CCU_DRAM_GATE			((uintptr_t)0x07010250)
-#define CCU_DRAM_GATE_ENABLE		BIT(0)
 
 /*
  * The DRAM controller comes out of reset held and unclocked, so the main

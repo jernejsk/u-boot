@@ -215,12 +215,10 @@ static bool mctl_sys_init(const struct dram_para *para,
 	for (i = 0; i < MCTL_CHANNEL_COUNT; i++)
 		writel(DRAM_CCU_CLK_RELEASE, DRAM_CCU_CLK(i));
 
-	setbits_le32(SYS_DRAM_GATE, SYS_DRAM_GATE_ON);
+	setbits_le32(PRCM_DRAM_GATE, PRCM_DRAM_GATE_ON);
 
 	/* Everything the memory runs on needs this long to settle. */
 	udelay(10000);
-
-	setbits_le32(CCU_DRAM_GATE, CCU_DRAM_GATE_ENABLE);
 
 	return true;
 }
@@ -3273,7 +3271,7 @@ static void mctl_exit_training(unsigned int channels)
 				      BIT(0), BIT(0));
 
 	udelay(50);
-	setbits_le32(SYS_DRAM_GATE, SYS_DRAM_GATE_ON);
+	setbits_le32(PRCM_DRAM_GATE, PRCM_DRAM_GATE_ON);
 	udelay(2000);
 
 	/* Let them out of the parked state and wait for normal running. */
