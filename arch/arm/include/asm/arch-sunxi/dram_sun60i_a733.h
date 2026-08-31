@@ -410,6 +410,7 @@
 
 /* The window the firmware leaves its per lane results in. */
 #define PHY_DBYTE_MAILBOX		((uintptr_t)0x0a982000)
+#define PHY_DBYTE_MAILBOX_SIZE		0x2000
 
 /* A register in a block the vendor code otherwise never touches. */
 #define PHY_UNK_AA2_1FE			0x11fe
