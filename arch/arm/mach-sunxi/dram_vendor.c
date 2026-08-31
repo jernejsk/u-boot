@@ -27,7 +27,7 @@
 
 /* The library's entry point.  Returns the size it found, or zero. */
 #define CONSOLE_WAIT_MS 5000
-#define RUN_MINE 1
+#define RUN_MINE 0
 
 int init_DRAM(int type, void *para);
 void mctl_sys_init(void *para);
@@ -311,21 +311,30 @@ unsigned long sunxi_dram_init(void)
 		/* ask each channel's memory who it is */
 		unsigned int c;
 
+		static const u8 mrs[] = { 0, 1, 2, 3, 4, 5, 8, 16, 17, 18,
+					  19, 20, 41 };
+		unsigned int q;
+
 		for (c = 0; c < 2; c++) {
 			uintptr_t b = 0x0a110000 + c * 0x400000;
 			unsigned int t;
 
-			for (t = 0; t < 100000; t++)
-				if (!(readl(b + 0x90) & 1))
-					break;
-			writel(0x11, b + 0x80);
-			writel(5 << 8, b + 0x84);
-			writel(0x80000011, b + 0x80);
-			for (t = 0; t < 100000; t++)
-				if (!(readl(b + 0x80) & 0x80000000))
-					break;
-			printf("MR5 ch%u = %08x\n", c,
-			       readl(c ? 0x0a020040 : 0x0a02002c));
+			printf("MRS ch%u", c);
+			for (q = 0; q < ARRAY_SIZE(mrs); q++) {
+				for (t = 0; t < 100000; t++)
+					if (!(readl(b + 0x90) & 1))
+						break;
+				writel(0x11, b + 0x80);
+				writel(mrs[q] << 8, b + 0x84);
+				writel(0x80000011, b + 0x80);
+				for (t = 0; t < 100000; t++)
+					if (!(readl(b + 0x80) & 0x80000000))
+						break;
+				printf(" %u=%04x", mrs[q],
+				       (readl(c ? 0x0a020040 : 0x0a02002c)
+					>> 8) & 0xff);
+			}
+			printf("\n");
 		}
 	}
 
@@ -339,6 +348,56 @@ unsigned long sunxi_dram_init(void)
 		       "ch1 65e=%04x\n",
 		       readw(0x0a960660), readw(0x0a962660),
 		       readw(0x0a96065e), readw(0x0a96265e));
+	}
+
+	{
+		/* does channel 1's half alias onto channel 0's? */
+		volatile u32 *a = (volatile u32 *)(CFG_SYS_SDRAM_BASE);
+		volatile u32 *b = (volatile u32 *)(CFG_SYS_SDRAM_BASE + 0x80);
+
+		unsigned int k;
+
+		{
+			static const u16 off[] = { 0x26,0x28,0x2a,0x2c,0x2e,
+						   0x30,0x40,0x42,0x44,0x46,
+						   0x48,0x4a,0x4c };
+			unsigned int q;
+
+			writew(0, 0x0aaa0000);	/* read DMEM, not zeros */
+			udelay(1);
+			printf("DFIMRL");
+			for (q = 0; q < ARRAY_SIZE(off); q++)
+				printf(" %02x=%04x", off[q],
+				       readw(0x0a9b0000 + off[q]));
+			printf("\n");
+		}
+		printf("RDLAT ch0 d04=%08x d08=%08x 008=%08x 060=%08x\n",
+		       readl(0x0a100d04), readl(0x0a100d08),
+		       readl(0x0a100008), readl(0x0a100060));
+		printf("RDLAT ch1 d04=%08x d08=%08x 008=%08x 060=%08x\n",
+		       readl(0x0a500d04), readl(0x0a500d08),
+		       readl(0x0a500008), readl(0x0a500060));
+		printf("GEOM ch0 c9c=%08x mstr=%08x  ch1 c9c=%08x mstr=%08x\n",
+		       readl(0x0a110c9c), readl(0x0a110000),
+		       readl(0x0a510c9c), readl(0x0a510000));
+		printf("GEOM amap0 004=%08x 00c=%08x 010=%08x 014=%08x "
+		       "018=%08x\n", readl(0x0a130004), readl(0x0a13000c),
+		       readl(0x0a130010), readl(0x0a130014), readl(0x0a130018));
+		printf("GEOM amap1 004=%08x 00c=%08x 010=%08x 014=%08x "
+		       "018=%08x\n", readl(0x0a530004), readl(0x0a53000c),
+		       readl(0x0a530010), readl(0x0a530014), readl(0x0a530018));
+
+		printf("WALK ch0:");
+		for (k = 0; k < 32; k++) {
+			*a = 1u << k;
+			printf("%c", *a == (1u << k) ? 'o' : '.');
+		}
+		printf("\nWALK ch1:");
+		for (k = 0; k < 32; k++) {
+			*b = 1u << k;
+			printf("%c", *b == (1u << k) ? 'o' : '.');
+		}
+		printf("\n");
 	}
 
 	{
