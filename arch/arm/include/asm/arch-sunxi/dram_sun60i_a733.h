@@ -602,4 +602,12 @@ struct dram_config {
 	u8	bus_full_width;
 };
 
+/* The training firmware and the fixed tail of its message block. */
+extern const u8 a733_phy_imem[];
+extern const u8 a733_phy_imem_end[];
+extern const u8 a733_dmem_extra[];
+extern const u8 a733_dmem_extra_end[];
+extern const u8 a733_msgblock_tail[];
+extern const u8 a733_msgblock_tail_end[];
+
 #endif /* _SUNXI_DRAM_SUN60I_A733_H */

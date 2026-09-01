@@ -22,12 +22,6 @@
 /* How long the firmware may take before we call the training failed. */
 #define PHY_TRAIN_TIMEOUT_US		10000000
 
-/* The training firmware, built into the SPL. */
-extern const u8 a733_phy_imem[];
-extern const u8 a733_phy_imem_end[];
-extern const u8 a733_dmem_extra[];
-extern const u8 a733_dmem_extra_end[];
-
 /* PHY registers are 16 bit wide. */
 static void phy_write(uintptr_t reg, u16 val)
 {
@@ -265,8 +259,28 @@ static void mctl_rmw(unsigned int ch, u32 off, u32 keep, u32 set)
  * kind of memory hangs off the channel, and how its queue is arbitrated.
  */
 
-static void mctl_program_open(unsigned int ch);
-static bool mctl_program_commit(unsigned int ch);
+static void mctl_program_open(unsigned int ch)
+{
+	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
+}
+
+static bool mctl_program_commit(unsigned int ch)
+{
+	u32 tmo = timer_get_us() + 1000;
+
+	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
+
+	while (!(readl(MCTL_BASE(ch) + MCTL_PROGRAM_ACK) &
+		 MCTL_PROGRAM_ACK_DONE))
+		if (timer_get_us() > tmo) {
+			debug("DRAM: channel %u never took its settings\n", ch);
+			return false;
+		}
+
+	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
+
+	return true;
+}
 
 static bool mctl_com_init_channel(const struct dram_para *para,
 				  const struct dram_config *config,
@@ -593,29 +607,6 @@ static void mctl_refresh_init(const struct dram_para *para, unsigned int ch)
 	clrbits_le32(MCTL_BASE(ch) + MCTL_DFI_MISC, BIT(0));
 }
 
-static void mctl_program_open(unsigned int ch)
-{
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
-}
-
-static bool mctl_program_commit(unsigned int ch)
-{
-	u32 tmo = timer_get_us() + 1000;
-
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_COMMIT);
-
-	while (!(readl(MCTL_BASE(ch) + MCTL_PROGRAM_ACK) &
-		 MCTL_PROGRAM_ACK_DONE))
-		if (timer_get_us() > tmo) {
-			debug("DRAM: channel %u never took its settings\n", ch);
-			return false;
-		}
-
-	mctl_write(ch, MCTL_PROGRAM, MCTL_PROGRAM_OPEN);
-
-	return true;
-}
-
 static void addrmap_write(unsigned int ch, unsigned int n, u32 val)
 {
 	writel(val, MCTL_ADDRMAP(ch) + MCTL_ADDRMAP_REG(n));
@@ -678,7 +669,6 @@ static bool mctl_ddrc_init(const struct dram_para *para, unsigned int ch,
 
 	for (n = 0; n < points; n++)
 		mctl_ddrc_bank_init(para, ch, n);
-
 
 	mctl_refresh_init(para, ch);
 
@@ -749,7 +739,6 @@ static bool mctl_phy_static_config(const struct dram_para *para)
 	phy_write(PHY_MASTER_BASE + 0x616, 0x0000);
 	phy_write(PHY_MASTER_BASE + 0x650, 0x0000);
 
-
 	for (i = 0; i < PHY_VREF_COUNT; i++) {
 		uintptr_t base = PHY_AC_BASE + i * PHY_MSGBLOCK_STRIDE;
 
@@ -789,10 +778,6 @@ static bool mctl_phy_static_config(const struct dram_para *para)
 
 	return true;
 }
-
-/* The part of the message block that is the same on every board. */
-extern const u8 a733_msgblock_tail[];
-extern const u8 a733_msgblock_tail_end[];
 
 /*
  * The memory behind the message block commits writes a whole word at a
@@ -879,7 +864,7 @@ static void msg_write_mr17(u16 *block, u32 off, u32 value)
  * are used.
  */
 static void mctl_msg_write_mode_registers(u16 *block,
-					   const struct dram_para *para)
+					  const struct dram_para *para)
 {
 	msg_write_mr(block, MSG_MR_BASE + 0x00, para->mr1);
 	msg_write_mr(block, MSG_MR_BASE + 0x04, para->mr2);
@@ -1036,7 +1021,45 @@ static bool mctl_phy_get_mail(u32 *mail)
  * one is what matters.  There is nothing to retry here either way: the
  * firmware does its own retries before it answers.
  */
-static void mctl_phy_read_latency(unsigned int pstate);
+/*
+ * The firmware reports the delays it measured through the message block, and
+ * wipes them once the interface is handed over, so they have to be read while
+ * the point that has just trained still owns it.
+ *
+ * Initialised, so that they land in .data: this runs before the SPL clears
+ * .bss, where they would read as whatever the memory happened to hold.
+ */
+#define PHY_LATENCY_UNSET	0xffffffff
+
+static u32 phy_read_latency = PHY_LATENCY_UNSET;
+static u32 phy_write_latency = PHY_LATENCY_UNSET;
+
+static u32 msg_max_byte(u32 off)
+{
+	u32 best = 0;
+	unsigned int i;
+
+	for (i = 0; i < PHY_LATENCY_LANES; i++) {
+		u32 v = phy_read(PHY_MSGBLOCK_BASE + off + (i & ~1u)) >>
+			((i & 1) * 8);
+
+		best = max(best, v & 0xff);
+	}
+
+	return best;
+}
+
+static void mctl_phy_read_latency(unsigned int pstate)
+{
+	/* Only the point the memory runs on is worth keeping. */
+	if (pstate != 0)
+		return;
+
+	mctl_phy_sram_owner(false);
+	phy_read_latency = msg_max_byte(PHY_MSGBLOCK_READ_LATENCY);
+	phy_write_latency = msg_max_byte(PHY_MSGBLOCK_WRITE_LATENCY);
+	mctl_phy_sram_owner(true);
+}
 
 static bool mctl_phy_train_pstate(unsigned int pstate)
 {
@@ -1047,11 +1070,7 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 
 	mctl_phy_sram_owner(true);
 
-	/*
-	 * The firmware needs its clocks before it can run: what was here
-	 * named them but wrote to the mailbox instead, which the mailbox
-	 * ignored.
-	 */
+	/* The firmware needs its clocks before it can run. */
 	phy_write(PHY_MICRO_CLK, PHY_MICRO_CLK_RUN);
 
 	phy_write(PHY_MICRO_RESET, PHY_MICRO_RESET_HELD);
@@ -1101,7 +1120,6 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 			debug("DRAM: pstate %u training failed\n", pstate);
 			return false;
 		}
-
 	}
 
 	debug("DRAM: pstate %u training never finished\n", pstate);
@@ -1110,55 +1128,10 @@ static bool mctl_phy_train_pstate(unsigned int pstate)
 }
 
 /*
- * What the firmware measured the memory to answer in, one byte per lane for
- * reads and another for writes.  It reports this through the message block
- * and wipes it once the interface is handed over, so it has to be taken
- * while the point that has just trained still owns it.
- */
-/*
- * Given a value that says nothing has been measured yet, so that they are
- * held in the loaded section rather than the zeroed one: this runs before
- * the SPL clears that, and anything kept there would be read as whatever
- * the memory happened to hold.
- */
-#define PHY_LATENCY_UNSET	0xffffffff
-
-static u32 phy_read_latency = PHY_LATENCY_UNSET;
-static u32 phy_write_latency = PHY_LATENCY_UNSET;
-
-static u32 msg_max_byte(u32 off)
-{
-	u32 best = 0;
-	unsigned int i;
-
-	for (i = 0; i < PHY_LATENCY_LANES; i++) {
-		u32 v = phy_read(PHY_MSGBLOCK_BASE + off + (i & ~1u)) >>
-			((i & 1) * 8);
-
-		best = max(best, v & 0xff);
-	}
-
-	return best;
-}
-
-static void mctl_phy_read_latency(unsigned int pstate)
-{
-	/* Only the point the memory runs on is worth keeping. */
-	if (pstate != 0)
-		return;
-
-	mctl_phy_sram_owner(false);
-	phy_read_latency = msg_max_byte(PHY_MSGBLOCK_READ_LATENCY);
-	phy_write_latency = msg_max_byte(PHY_MSGBLOCK_WRITE_LATENCY);
-	mctl_phy_sram_owner(true);
-}
-
-/*
  * The windows worked out before the training ran assumed the memory would
  * answer as fast as it can.  It answers a little later than that, by an
  * amount only the training can measure, so the point the board runs on has
- * that measurement added to every window that waits on an answer.  Left
- * out, each of them is short by the delay the lanes actually found.
+ * that measurement added to every window that waits on an answer.
  */
 static void mctl_ddrc_apply_latency(unsigned int ch)
 {
@@ -1200,7 +1173,6 @@ static void mctl_phy_seq_config(const struct dram_para *para,
 	phy_write(seq + 0x14, 0x1300);
 	phy_write(seq + 0x16, 0x000f);
 	phy_write(seq + 0x18, 0x000f);
-
 }
 
 /*
@@ -1723,8 +1695,10 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 	phy_write(PHY_MASTER_BASE + 0x004, 0x0002);
 	phy_write(PHY_MASTER_BASE + 0x098, band->rate);
 
-	/* How hard the command bus drives, and what the memory compares
-	 * against when it samples it. */
+	/*
+	 * How hard the command bus drives, and what the memory compares
+	 * against when it samples it.
+	 */
 	for (i = 0; i < PHY_DBYTE_COUNT; i++) {
 		uintptr_t a = PHY_DBYTE(i);
 		u32 dri = (para->dx_dri >> (i * 8)) & 0xff;
@@ -1754,9 +1728,7 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 		phy_write(a + 0x066, 0x0000);
 		/*
 		 * Each lane samples on two halves, a stride apart, and both
-		 * of them need the voltage the memory is compared against.
-		 * Only the first half was being given it, so the second kept
-		 * the middle of the range the hardware comes up with.
+		 * need the reference voltage the memory is compared against.
 		 */
 		for (j = 0; j < 2; j++) {
 			uintptr_t h = a + j * 0x200;
@@ -1875,7 +1847,6 @@ static void mctl_phy_config_pstate(const struct dram_para *para,
 	}
 
 	mctl_phy_seq_config(para, pstate);
-
 }
 
 /*
@@ -1956,12 +1927,8 @@ static bool mctl_train_pstate(const struct dram_para *para,
 			      unsigned int pstate)
 {
 	/*
-	 * Take the registers back from the firmware before writing any of
-	 * them: it still owns them from the point trained before this one,
-	 * and while it does every write here is dropped on the floor.  Only
-	 * the first point trained was getting its settings, and every point
-	 * after it, the one the memory ends up running at included, was
-	 * trained against whatever the first one left behind.
+	 * The firmware still owns the registers from the point trained
+	 * before this one, and while it does every write here is dropped.
 	 */
 	mctl_phy_sram_owner(false);
 
@@ -3046,7 +3013,6 @@ static const struct phy_reg mission_initeng[] = {
 	{ 0x206, 0x0000 },
 };
 
-
 /*
  * Put the PHY into the state the training leaves it in on the vendor's
  * boot loader: the point the board runs on keeps its own patched copy of
@@ -3078,7 +3044,6 @@ static void mctl_phy_save_trained(void)
 	for (i = 0; i < ARRAY_SIZE(mission_initeng); i++)
 		phy_write(PHY_INITENG_CTRL + mission_initeng[i].offset,
 			  mission_initeng[i].value);
-
 }
 
 /*
@@ -3172,12 +3137,7 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 	phy_write(PHY_MASTER_BASE + 0x1e2, 0x2108);
 	phy_write(PHY_MASTER_BASE + 0x1e4, 0x2108);
 
-	/*
-	 * Every lane has to be told the training is over, not just the
-	 * first and the last: what was here reached two of them by folding
-	 * the lane's stride into the offset, and left the two in between
-	 * with whatever the firmware had put there.
-	 */
+	/* Every lane has to be told the training is over, not just two. */
 	for (i = 0; i < PHY_DBYTE_COUNT; i++) {
 		uintptr_t d = PHY_DBYTE(i);
 
@@ -3241,10 +3201,9 @@ static void mctl_phy_dfi_handoff(const struct dram_para *para)
 /*
  * Both channels have to leave training together: the interface only counts as
  * up once every channel has said so, so each step is taken on all of them
- * before the next one starts.  Walking one channel through the whole sequence
- * and only then starting the other leaves the second one looking at a done
- * flag that never went down, so it never sees an init of its own and its half
- * of the PHY is never brought up.
+ * before the next one starts.  Taking one channel through the whole sequence
+ * first leaves the other looking at a done flag that never went down, and its
+ * half of the PHY is never brought up.
  */
 static void mctl_exit_training(unsigned int channels)
 {
@@ -3296,7 +3255,6 @@ static void mctl_exit_training(unsigned int channels)
 				      BIT(0), BIT(0));
 	udelay(2);
 }
-
 
 /*
  * The rest of what the bus fabric wants before memory traffic flows: the
@@ -3404,7 +3362,6 @@ bool mctl_core_init(const struct dram_para *para,
 	mctl_sys_release_cores();
 	mctl_sys_release_reset(para);
 
-
 	/*
 	 * The memory only answers the training once the chip glue has
 	 * handed its pins over.
@@ -3420,7 +3377,6 @@ bool mctl_core_init(const struct dram_para *para,
 	if (!(para->tpr13 & TPR13_TRAIN_ALL_PSTATES)) {
 		if (!mctl_train_pstate(para, config, 0))
 			return false;
-
 	} else {
 		for (i = 0; i < PHY_PSTATE_COUNT; i++)
 			if (!mctl_train_pstate(para, config, order[i]))
