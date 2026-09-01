@@ -255,6 +255,24 @@ config AXP_DCDC5_VOLT
 	On A23 / A31 / A33 / A80 / A83T / R40 boards dcdc5 is VCC-DRAM and
 	should be 1.5V, 1.35V if DDR3L is used.
 
+config AXP_DCDC6_VOLT
+	int "axp pmic dcdc6 voltage"
+	depends on AXP318W_POWER
+	default 560 if MACH_SUN60I_A733
+	default 0
+	---help---
+	Set the voltage (mV) to program the axp pmic dcdc6 at, set to 0 to
+	disable dcdc6. On the A733 this is the LPDDR5 VDDQ supply.
+
+config AXP_DCDC7_VOLT
+	int "axp pmic dcdc7 voltage"
+	depends on AXP318W_POWER
+	default 1080 if MACH_SUN60I_A733
+	default 0
+	---help---
+	Set the voltage (mV) to program the axp pmic dcdc7 at, set to 0 to
+	disable dcdc7. On the A733 this is one of the LPDDR5 VDD2 supplies.
+
 config AXP_ALDO1_VOLT
 	int "axp pmic (a)ldo1 voltage"
 	depends on AXP221_POWER || AXP809_POWER || AXP818_POWER
@@ -392,7 +410,9 @@ config AXP_DLDO4_VOLT
 
 config AXP_ELDO1_VOLT
 	int "axp pmic eldo1 voltage"
-	depends on AXP221_POWER || AXP809_POWER || AXP818_POWER
+	depends on AXP221_POWER || AXP809_POWER || AXP818_POWER || \
+		   AXP318W_POWER
+	default 1080 if MACH_SUN60I_A733
 	default 0
 	---help---
 	Set the voltage (mV) to program the axp pmic eldo1 at, set to 0 to

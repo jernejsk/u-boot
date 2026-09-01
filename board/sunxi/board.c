@@ -586,7 +586,7 @@ void sunxi_board_init(void)
 	defined CONFIG_AXP221_POWER || defined CONFIG_AXP305_POWER || \
 	defined CONFIG_AXP809_POWER || defined CONFIG_AXP818_POWER || \
 	defined CONFIG_AXP313_POWER || defined CONFIG_AXP717_POWER || \
-	defined CONFIG_AXP803_POWER
+	defined CONFIG_AXP803_POWER || defined CONFIG_AXP318W_POWER
 	power_failed = axp_init();
 
 	if (IS_ENABLED(CONFIG_AXP_DISABLE_BOOT_ON_POWERON) && !power_failed) {
@@ -614,6 +614,24 @@ void sunxi_board_init(void)
 #ifdef CONFIG_AXP_DCDC5_VOLT
 	power_failed |= axp_set_dcdc5(CONFIG_AXP_DCDC5_VOLT);
 #endif
+#ifdef CONFIG_AXP_DCDC6_VOLT
+	power_failed |= axp_set_dcdc6(CONFIG_AXP_DCDC6_VOLT);
+#endif
+#ifdef CONFIG_AXP_DCDC7_VOLT
+	power_failed |= axp_set_dcdc7(CONFIG_AXP_DCDC7_VOLT);
+#endif
+#ifdef CONFIG_AXP318W_POWER
+	{
+		int k;
+
+		/*
+		 * The bucks regulate cleanly only with this mode bit kept,
+		 * and the voltage table writes strip it.
+		 */
+		for (k = 0x13; k <= 0x1a; k++)
+			pmic_bus_setbits(k, BIT(7));
+	}
+#endif
 
 #ifdef CONFIG_AXP_ALDO1_VOLT
 	power_failed |= axp_set_aldo1(CONFIG_AXP_ALDO1_VOLT);
@@ -638,7 +656,11 @@ void sunxi_board_init(void)
 #endif
 #ifdef CONFIG_AXP_ELDO1_VOLT
 	power_failed |= axp_set_eldo(1, CONFIG_AXP_ELDO1_VOLT);
+#endif
+#ifdef CONFIG_AXP_ELDO2_VOLT
 	power_failed |= axp_set_eldo(2, CONFIG_AXP_ELDO2_VOLT);
+#endif
+#ifdef CONFIG_AXP_ELDO3_VOLT
 	power_failed |= axp_set_eldo(3, CONFIG_AXP_ELDO3_VOLT);
 #endif
 
