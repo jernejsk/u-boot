@@ -16,9 +16,16 @@
 #include <asm/io.h>
 #include <asm/sections.h>
 #include <linux/libfdt.h>
+#include <mmc.h>
+#include <part.h>
+#include <spl.h>
+#include <linux/delay.h>
+#include <asm/global_data.h>
+
+DECLARE_GLOBAL_DATA_PTR;
 #include <asm/arch/cpu.h>
 #include <asm/arch/dram_dw_helpers.h>
-#include <linux/delay.h>
+
 #include <linux/string.h>
 
 /* How long the firmware may take before we call the training failed. */
@@ -52,32 +59,92 @@ static void mctl_phy_sram_owner(bool microcontroller)
  * so the microcontroller does not run whatever was left there.
  */
 /*
- * The training firmware travels in a FIT laid down behind the SPL, inside the
- * image the boot ROM's header is built over, so it is in SRAM by the time the
- * memory is brought up.
+ * The training firmware travels in the same FIT as U-Boot, out on the boot
+ * medium: there is no room for the whole image in SRAM, and the memory it
+ * would otherwise be staged in is the memory the firmware is needed to bring
+ * up.  Only the pieces the PHY asks for are read, into the SRAM above the SPL.
  */
+/*
+ * Where the tree is read to.  It has to be clear of what the boot ROM loads
+ * with the SPL, which reaches a little past the end of it.
+ */
+#define A733_FW_BUF		0x58000
+#define A733_FW_BUF_SIZE	0x11000
+
+/* Says the tree below was read by us, rather than left there by something. */
+#define A733_FW_COOKIE		(A733_FW_BUF - 4)
+#define A733_FW_COOKIE_VAL	0x41373333
+
+static bool a733_fw_load_fit(void)
+{
+	struct blk_desc *bd;
+	struct mmc *mmc;
+	ulong sector;
+
+	/*
+	 * The early heap is only set up once the stack has moved into DRAM,
+	 * which is what the memory is being brought up for, so the little of
+	 * it the MMC stack wants has to be arranged here.
+	 */
+	if (!gd->malloc_limit) {
+		gd->malloc_limit = CONFIG_VAL(SYS_MALLOC_F_LEN);
+		gd->malloc_ptr = 0;
+	}
+
+	if (mmc_initialize(NULL))
+		return false;
+
+	mmc = find_mmc_device(0);
+	if (!mmc || mmc_init(mmc))
+		return false;
+
+	bd = mmc_get_blk_desc(mmc);
+	sector = spl_mmc_get_uboot_raw_sector(mmc,
+					      CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_SECTOR);
+	/*
+	 * That is counted from the start of the image, which the card holds
+	 * eight kilobytes in.
+	 */
+	sector += 8192 / 512;
+
+	if (blk_dread(bd, sector, A733_FW_BUF_SIZE / bd->blksz,
+		      (void *)A733_FW_BUF) < 1)
+		return false;
+
+	return !fdt_check_header((void *)A733_FW_BUF);
+}
+
 static const u8 *a733_firmware(const char *path, size_t *lenp)
 {
-	const void *fit = (const void *)_end;
-	const void *data;
-	int node, len;
+	const void *fit = (const void *)A733_FW_BUF;
+	const fdt32_t *off, *size;
+	int node;
 
-	if (fdt_magic(fit) != FDT_MAGIC) {
-		debug("DRAM: no firmware behind the SPL\n");
-		return NULL;
+	/*
+	 * Whether the tree has been read in is asked of the memory it goes
+	 * into, so nothing has to be remembered between calls: this runs
+	 * before the SPL has cleared what a static would live in.
+	 */
+	if (readl(A733_FW_COOKIE) != A733_FW_COOKIE_VAL) {
+		writel(0, A733_FW_COOKIE);
+		if (!a733_fw_load_fit())
+			return NULL;
+		writel(A733_FW_COOKIE_VAL, A733_FW_COOKIE);
 	}
 
 	node = fdt_path_offset(fit, path);
 	if (node < 0)
 		return NULL;
 
-	data = fdt_getprop(fit, node, "data", &len);
-	if (!data || len <= 0)
+	off = fdt_getprop(fit, node, "data-offset", NULL);
+	size = fdt_getprop(fit, node, "data-size", NULL);
+	if (!off || !size)
 		return NULL;
 
-	*lenp = len;
+	*lenp = fdt32_to_cpu(*size);
 
-	return data;
+	return (const u8 *)fit + ALIGN(fdt_totalsize(fit), 4) +
+	       fdt32_to_cpu(*off);
 }
 
 static bool mctl_phy_load_firmware(void)

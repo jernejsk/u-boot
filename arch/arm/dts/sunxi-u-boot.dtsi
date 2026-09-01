@@ -40,36 +40,6 @@
 
 			u-boot-spl {
 			};
-
-			fit {
-				description = "A733 DRAM PHY firmware";
-				#address-cells = <1>;
-				fit,align = <4>;
-
-				images {
-					phy-imem {
-						description = "PHY training firmware";
-						type = "firmware";
-						arch = "arm64";
-						compression = "none";
-
-						blob-ext {
-							filename = "a733_phy_imem.bin";
-						};
-					};
-
-					msgblock-tail {
-						description = "Message block tail";
-						type = "firmware";
-						arch = "arm64";
-						compression = "none";
-
-						blob-ext {
-							filename = "a733_msgblock_tail.bin";
-						};
-					};
-				};
-			};
 		};
 #else
 		blob {
@@ -94,8 +64,33 @@
 			description = "Configuration to load U-Boot and firmware";
 			#address-cells = <1>;
 			fit,fdt-list = "of-list";
+			fit,external-offset = <0>;
 
 			images {
+#ifdef CONFIG_MACH_SUN60I_A733
+				phy-imem {
+					description = "DRAM PHY training firmware";
+					type = "firmware";
+					arch = ARCH;
+					compression = "none";
+
+					blob-ext {
+						filename = "a733_phy_imem.bin";
+					};
+				};
+
+				msgblock-tail {
+					description = "DRAM PHY message block tail";
+					type = "firmware";
+					arch = ARCH;
+					compression = "none";
+
+					blob-ext {
+						filename = "a733_msgblock_tail.bin";
+					};
+				};
+#endif
+
 				uboot {
 					description = "U-Boot";
 					type = "standalone";
