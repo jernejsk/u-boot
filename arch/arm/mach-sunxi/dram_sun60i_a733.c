@@ -3388,6 +3388,9 @@ static void mctl_post_train(const struct dram_para *para,
 		mctl_write(ch, MCTL_PWRCTL, 0);
 }
 
+extern struct { u32 sp, lr; } fel_stash;
+void return_to_fel(u32 sp, u32 lr);
+
 bool mctl_core_init(const struct dram_para *para,
 		    const struct dram_config *config)
 {
@@ -3446,6 +3449,7 @@ bool mctl_core_init(const struct dram_para *para,
 
 	debug("post-train\n");
 	mctl_post_train(para, config);
+	return_to_fel(fel_stash.sp, fel_stash.lr);
 	debug("ports open\n");
 
 	return true;
