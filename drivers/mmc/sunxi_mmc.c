@@ -112,6 +112,13 @@ static int mmc_set_mod_clk(struct sunxi_mmc_priv *priv, unsigned int hz)
 			if (priv->mmc_no == 2)
 				pll_hz *= 2;
 		}
+
+		/*
+		 * The A733 clocks the card controllers from PERI0_400M,
+		 * which mux source 1 selects directly.
+		 */
+		if (IS_ENABLED(CONFIG_MACH_SUN60I_A733))
+			pll_hz = 400000000;
 	}
 
 	div = pll_hz / hz;
@@ -166,8 +173,9 @@ static int mmc_set_mod_clk(struct sunxi_mmc_priv *priv, unsigned int hz)
 			CCM_MMC_CTRL_SCLK_DLY(sclk_dly);
 	}
 
-	/* The A523 has a second divider, not a shift. */
-	if (IS_ENABLED(CONFIG_MACH_SUN55I_A523))
+	/* The A523 and A733 have a second divider, not a shift. */
+	if (IS_ENABLED(CONFIG_MACH_SUN55I_A523) ||
+	    IS_ENABLED(CONFIG_MACH_SUN60I_A733))
 		n = (1U << n) - 1;
 
 	writel(CCM_MMC_CTRL_ENABLE| pll | CCM_MMC_CTRL_N(n) |
@@ -603,6 +611,10 @@ struct mmc *sunxi_mmc_init(int sdc_no)
 	writel(SUNXI_MMC_COMMON_CLK_GATE | SUNXI_MMC_COMMON_RESET,
 	       SUNXI_MMC_COMMON_BASE + 4 * sdc_no);
 #endif
+#elif defined(CONFIG_MACH_SUN60I_A733)
+	setbits_le32(ccm + CCU_A733_MMC_BGR(sdc_no), CCU_A733_MMC_GATE);
+	/* unassert reset */
+	setbits_le32(ccm + CCU_A733_MMC_BGR(sdc_no), CCU_A733_MMC_RESET);
 #else /* CONFIG_SUN50I_GEN_H6 */
 	setbits_le32(ccm + CCU_H6_MMC_GATE_RESET, 1 << sdc_no);
 	/* unassert reset */
@@ -707,7 +719,24 @@ static int sunxi_mmc_probe(struct udevice *dev)
 	ccu_reg = (u32 *)(uintptr_t)ofnode_get_addr(args.node);
 
 	priv->mmc_no = ((uintptr_t)priv->reg - SUNXI_MMC0_BASE) / 0x1000;
-	priv->mclkreg = (void *)ccu_reg + get_mclk_offset() + priv->mmc_no * 4;
+
+	if (IS_ENABLED(CONFIG_MACH_SUN60I_A733)) {
+		/*
+		 * The A733 does not describe its card clocks in the tree, and
+		 * keeps each controller's clock a stride apart rather than one
+		 * word apart, with a gating and reset register of its own.
+		 */
+		void *ccm = (void *)SUNXI_CCM_BASE;
+
+		priv->mclkreg = ccm + CCU_MMC0_CLK_CFG + priv->mmc_no * 0x10;
+		setbits_le32(ccm + CCU_A733_MMC_BGR(priv->mmc_no),
+			     CCU_A733_MMC_GATE);
+		setbits_le32(ccm + CCU_A733_MMC_BGR(priv->mmc_no),
+			     CCU_A733_MMC_RESET);
+	} else {
+		priv->mclkreg = (void *)ccu_reg + get_mclk_offset() +
+				priv->mmc_no * 4;
+	}
 
 	ret = clk_get_by_name(dev, "ahb", &gate_clk);
 	if (!ret)
