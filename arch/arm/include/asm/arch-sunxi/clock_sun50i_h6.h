@@ -29,10 +29,24 @@
 #define CCU_NAND0_CLK_CFG		0x810
 #define CCU_NAND1_CLK_CFG		0x814
 #define CCU_H6_NAND_GATE_RESET		0x82c
+#ifdef CONFIG_MACH_SUN60I_A733
+/*
+ * The A733 moved the card controllers and gave each one its own clock and
+ * its own gating and reset register, rather than a bit per controller in
+ * one shared register.
+ */
+#define CCU_MMC0_CLK_CFG		0xd00
+#define CCU_MMC1_CLK_CFG		0xd10
+#define CCU_MMC2_CLK_CFG		0xd20
+#define CCU_A733_MMC_BGR(n)		(0xd0c + (n) * 0x10)
+#define CCU_A733_MMC_GATE		BIT(0)
+#define CCU_A733_MMC_RESET		BIT(16)
+#else
 #define CCU_MMC0_CLK_CFG		0x830
 #define CCU_MMC1_CLK_CFG		0x834
 #define CCU_MMC2_CLK_CFG		0x838
 #define CCU_H6_MMC_GATE_RESET		0x84c
+#endif
 #define CCU_H6_UART_GATE_RESET		0x90c
 #define CCU_H6_I2C_GATE_RESET		0x91c
 

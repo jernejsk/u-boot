@@ -62,7 +62,41 @@ config DRAM_SUN55I_A523
 	help
 	  Select this DRAM controller driver for A523/T527 SoCs.
 
-if DRAM_SUN50I_H616 || DRAM_SUN50I_A133 || DRAM_SUN55I_A523
+config DRAM_SUN60I_A733
+	bool
+	help
+	  Select this DRAM controller driver for A733 SoCs.  Its PHY is
+	  trained by firmware running on the PHY itself, so this driver
+	  loads that firmware and drives the mailbox rather than doing the
+	  training in software.
+
+config SUNXI_DRAM_A733_PHY_FIRMWARE
+	string "Path to the A733 PHY training firmware"
+	depends on DRAM_SUN60I_A733
+	help
+	  The A733's DRAM PHY trains itself with firmware that runs on the
+	  PHY's own microcontroller, and that firmware has to be built into
+	  the SPL.  It is not distributed with U-Boot: give the path to an
+	  image here and it is included at build time.  The path may be
+	  absolute, or relative to the source or build directory.
+
+config SUNXI_DRAM_A733_DMEM_EXTRA
+	string "Path to the A733 PHY firmware data tail"
+	depends on DRAM_SUN60I_A733
+	help
+	  The training firmware's own data, which follows the message block
+	  in the PHY's data memory.
+
+config SUNXI_DRAM_A733_MSGBLOCK_TAIL
+	string "Path to the A733 PHY message block tail"
+	depends on DRAM_SUN60I_A733
+	help
+	  The last part of what the training firmware is told is the same on
+	  every board, and like the firmware itself it is not distributed
+	  with U-Boot.  Give the path to it here.
+
+if DRAM_SUN50I_H616 || DRAM_SUN50I_A133 || DRAM_SUN55I_A523 || \
+	DRAM_SUN60I_A733
 config DRAM_SUNXI_DX_ODT
 	hex "DRAM DX ODT parameter"
 	help
@@ -90,40 +124,89 @@ config DRAM_SUNXI_PARA0
 	help
 	  PARA0 value from vendor DRAM settings.
 
+config DRAM_SUNXI_MR1
+	hex "DRAM MR1 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  MR1 value from vendor DRAM settings.
+
+config DRAM_SUNXI_MR2
+	hex "DRAM MR2 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  MR2 value from vendor DRAM settings.
+
+config DRAM_SUNXI_MR16
+	hex "DRAM MR16 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  MR16 value from vendor DRAM settings.
+
+config DRAM_SUNXI_PARA1
+	hex "DRAM PARA1 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  PARA1 value from vendor DRAM settings.  It says how many rows,
+	  columns and banks the memory has.
+
+config DRAM_SUNXI_PARA2
+	hex "DRAM PARA2 parameter"
+	depends on DRAM_SUN60I_A733
+	default 0x0
+	help
+	  PARA2 value from vendor DRAM settings.  It says how many ranks the
+	  board has and how wide they are.
+
 config DRAM_SUNXI_MR11
 	hex "DRAM MR11 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR11 value from vendor DRAM settings.
 
 config DRAM_SUNXI_MR12
 	hex "DRAM MR12 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR12 value from vendor DRAM settings.
 
 config DRAM_SUNXI_MR13
 	hex "DRAM MR13 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR13 value from vendor DRAM settings.
 
 config DRAM_SUNXI_MR14
 	hex "DRAM MR14 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR14 value from vendor DRAM settings.
 
 config DRAM_SUNXI_MR22
 	hex "DRAM MR22 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  MR22 value from vendor DRAM settings.
+
+config DRAM_SUNXI_MR3
+	hex "LPDDR5 MR3 value"
+	depends on DRAM_SUN60I_A733
+	help
+	  MR3 value from vendor DRAM settings.
+
+config DRAM_SUNXI_MR17
+	hex "LPDDR5 MR17 value"
+	depends on DRAM_SUN60I_A733
+	help
+	  MR17 value from vendor DRAM settings.
 
 config DRAM_SUNXI_TPR0
 	hex "DRAM TPR0 parameter"
@@ -174,7 +257,7 @@ config DRAM_SUNXI_TPR12
 
 config DRAM_SUNXI_TPR13
 	hex "DRAM TPR13 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN60I_A733
 	default 0x0
 	help
 	  TPR13 value from vendor DRAM settings.
@@ -221,6 +304,7 @@ config SUNXI_SRAM_ADDRESS
 	hex
 	default 0x10000 if MACH_SUN9I || MACH_SUN50I || MACH_SUN50I_H5
 	default 0x44000 if MACH_SUN55I_A523
+	default 0x47000 if MACH_SUN60I_A733
 	default 0x20000 if SUN50I_GEN_H6 || SUNXI_GEN_NCAT2
 	default 0x0
 	---help---
@@ -233,6 +317,7 @@ config SUNXI_RVBAR_ADDRESS
 	hex
 	depends on ARM64
 	default 0x08100040 if MACH_SUN50I_A133
+	default 0x08001004 if MACH_SUN60I_A733
 	default 0x08000040 if MACH_SUN55I_A523
 	default 0x09010040 if SUN50I_GEN_H6
 	default 0x017000a0
@@ -344,6 +429,7 @@ config MACH_SUNXI_H3_H5
 # TODO: try out A80's 8GiB DRAM space
 config SUNXI_DRAM_MAX_SIZE
 	hex
+	default 0x400000000 if MACH_SUN60I_A733
 	default 0x100000000 if MACH_SUN50I_H616 || MACH_SUN50I_A133 || MACH_SUN55I_A523
 	default 0xC0000000 if MACH_SUN50I || MACH_SUN50I_H5 || MACH_SUN50I_H6
 	default 0x80000000
@@ -559,6 +645,20 @@ config MACH_SUN55I_A523
 	select SPL_LOAD_FIT if SPL
 	imply OF_UPSTREAM
 
+config MACH_SUN60I_A733
+	bool "sun60i (Allwinner A733)"
+	help
+	  The Allwinner A733 is an octa-core SoC of the NCAT2 generation,
+	  pairing six Cortex-A55 cores with two Cortex-A76 ones and using
+	  LPDDR4 or LPDDR5 memory.
+	select ARM64
+	select SUNXI_GEN_NCAT2
+	select SUNXI_NEW_PINCTRL
+	select DRAM_SUN60I_A733
+	select FIT
+	select SPL_LOAD_FIT if SPL
+	imply OF_UPSTREAM
+
 endchoice
 
 # The sun8i SoCs share a lot, this helps to avoid a lot of "if A23 || A33"
@@ -753,6 +853,7 @@ config DRAM_ZQ
 	depends on !MACH_SUN50I_H616
 	depends on !MACH_SUN50I_A133
 	depends on !MACH_SUN55I_A523
+	depends on !MACH_SUN60I_A733
 	default 123 if MACH_SUN4I || MACH_SUN5I || MACH_SUN6I || \
 		       MACH_SUN8I_A23 || MACH_SUN8I_A33 || MACH_SUN8I_A83T
 	default 127 if MACH_SUN7I
@@ -874,6 +975,7 @@ config SYS_CONFIG_NAME
 	default "sun50i" if MACH_SUN50I
 	default "sun50i" if MACH_SUN50I_H6
 	default "sun50i" if MACH_SUN50I_H616
+	default "sun60i" if MACH_SUN60I_A733
 	default "sun50i" if MACH_SUN50I_A133
 	default "sun55i" if MACH_SUN55I_A523
 
