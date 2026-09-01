@@ -42,7 +42,7 @@ ENTRY(return_to_fel)
 
 	ldr	w0, =0xfa50392f		// CPU hotplug magic
 #if defined(CONFIG_MACH_SUN50I_H616) || defined(CONFIG_MACH_SUN50I_A133) || \
-    defined(CONFIG_MACH_SUN55I_A523)
+    defined(CONFIG_MACH_SUN55I_A523) || defined(CONFIG_MACH_SUN60I_A733)
 	ldr	w2, =(SUNXI_R_CPUCFG_BASE + 0x1c0)
 	str	w0, [x2], #0x4
 #elif defined(CONFIG_MACH_SUN50I_H6)
