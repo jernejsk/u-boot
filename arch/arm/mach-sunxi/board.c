@@ -475,6 +475,30 @@ u32 spl_mmc_boot_mode(struct mmc *mmc, const u32 boot_device)
 
 void board_init_f(ulong dummy)
 {
+#if defined(CONFIG_MACH_SUN55I_A523) || defined(CONFIG_MACH_SUN60I_A733)
+	/*
+	 * The reset that brought the SPL into AArch64 cleared the CPU
+	 * interface of the interrupt controller, and while it is clear the
+	 * boot ROM cannot be handed the interrupt its USB runs on.  It gives
+	 * up on the transfer about a sixth of a second later, long before an
+	 * SPL that does any real work is finished, so putting the priority
+	 * mask and the group enable back on the way out to FEL never gets
+	 * the chance.  Nothing is taken here - the SPL runs with interrupts
+	 * masked and the ROM's handler is gone - the interrupt only has to be
+	 * able to reach the CPU interface and wait there until FEL runs again.
+	 *
+	 * Only a state that was saved on the way in is put back, so arriving
+	 * from a card, where there was none to save, this does nothing.
+	 */
+	if (fel_stash.icc_pmr) {
+		asm volatile("msr S3_0_C4_C6_0, %0"	/* ICC_PMR_EL1 */
+			     :: "r"((u64)fel_stash.icc_pmr));
+		asm volatile("msr S3_0_C12_C12_7, %0"	/* ICC_IGRPEN1_EL1 */
+			     :: "r"((u64)fel_stash.icc_igrpen1));
+		asm volatile("isb");
+	}
+#endif
+
 	sunxi_sram_init();
 
 	/* Enable non-secure access to some peripherals */
