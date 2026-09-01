@@ -475,24 +475,6 @@ u32 spl_mmc_boot_mode(struct mmc *mmc, const u32 boot_device)
 
 void board_init_f(ulong dummy)
 {
-#if defined(CONFIG_MACH_SUN55I_A523) || defined(CONFIG_MACH_SUN60I_A733)
-	/*
-	 * Coming from FEL, the reset that brought us into AArch64 left the
-	 * CPU interface of the interrupt controller cleared, and the boot ROM
-	 * cannot be handed the interrupt its USB runs on until it is back.
-	 * Waiting until we return to FEL is too late: the ROM gives up on the
-	 * transfer long before the SPL is done, and the connection is gone by
-	 * the time anything is handed back.
-	 */
-	if (fel_stash.lr) {
-		asm volatile("msr S3_0_C4_C6_0, %0"
-			     :: "r"((u64)fel_stash.icc_pmr));
-		asm volatile("msr S3_0_C12_C12_7, %0"
-			     :: "r"((u64)fel_stash.icc_igrpen1));
-		asm volatile("isb");
-	}
-#endif
-
 	sunxi_sram_init();
 
 	/* Enable non-secure access to some peripherals */
