@@ -5,6 +5,7 @@
  */
 
 #include <errno.h>
+#include <linux/kernel.h>
 #include <linux/types.h>
 #include <asm/arch/pmic_bus.h>
 #include <axp_pmic.h>
@@ -81,6 +82,12 @@ static const struct axp_reg_desc_spl axp_spl_dcdc_regulators[] = {
 	{ 0x11, BIT(0), 0x1a, 0x7f,  500, 1840,  10, 70 },
 };
 
+static const struct axp_reg_desc_spl axp_spl_eldo_regulators[] = {
+	{ 0x22, BIT(6), 0x3a, 0x3f,  500, 1500,  25, NA },
+	{ 0x22, BIT(7), 0x3b, 0x3f,  500, 1500,  25, NA },
+	{ 0x23, BIT(0), 0x3c, 0x3f,  500, 1500,  25, NA },
+};
+
 #define AXP_CHIP_VERSION	0
 #define AXP_CHIP_VERSION_MASK	0
 #define AXP_CHIP_ID		0
@@ -127,15 +134,9 @@ static u8 axp_mvolt_to_cfg(int mvolt, const struct axp_reg_desc_spl *reg)
 	return reg->split + mvolt / (reg->step_mV * 2);
 }
 
-static int axp_set_dcdc(int dcdc_num, unsigned int mvolt)
+static int axp_set_reg(const struct axp_reg_desc_spl *reg, unsigned int mvolt)
 {
-	const struct axp_reg_desc_spl *reg;
 	int ret;
-
-	if (dcdc_num < 1 || dcdc_num > ARRAY_SIZE(axp_spl_dcdc_regulators))
-		return -EINVAL;
-
-	reg = &axp_spl_dcdc_regulators[dcdc_num - 1];
 
 	if (mvolt == 0)
 		return pmic_bus_clrbits(reg->enable_reg, reg->enable_mask);
@@ -145,6 +146,18 @@ static int axp_set_dcdc(int dcdc_num, unsigned int mvolt)
 		return ret;
 
 	return pmic_bus_setbits(reg->enable_reg, reg->enable_mask);
+}
+
+static int axp_set_dcdc(int dcdc_num, unsigned int mvolt)
+{
+	const struct axp_reg_desc_spl *reg;
+
+	if (dcdc_num < 1 || dcdc_num > ARRAY_SIZE(axp_spl_dcdc_regulators))
+		return -EINVAL;
+
+	reg = &axp_spl_dcdc_regulators[dcdc_num - 1];
+
+	return axp_set_reg(reg, mvolt);
 }
 
 int axp_set_dcdc1(unsigned int mvolt)
@@ -171,6 +184,30 @@ int axp_set_dcdc5(unsigned int mvolt)
 {
 	return axp_set_dcdc(5, mvolt);
 }
+
+#ifdef CONFIG_AXP_DCDC6_VOLT
+int axp_set_dcdc6(unsigned int mvolt)
+{
+	return axp_set_dcdc(6, mvolt);
+}
+#endif
+
+#ifdef CONFIG_AXP_DCDC7_VOLT
+int axp_set_dcdc7(unsigned int mvolt)
+{
+	return axp_set_dcdc(7, mvolt);
+}
+#endif
+
+#if defined(CONFIG_AXP318W_POWER)
+int axp_set_eldo(int eldo_num, unsigned int mvolt)
+{
+	if (eldo_num < 1 || eldo_num > ARRAY_SIZE(axp_spl_eldo_regulators))
+		return -EINVAL;
+
+	return axp_set_reg(&axp_spl_eldo_regulators[eldo_num - 1], mvolt);
+}
+#endif
 
 int axp_init(void)
 {
