@@ -52,8 +52,6 @@ obj-$(CONFIG_DRAM_SUN50I_H616)	+= dram_timings/
 obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_sun50i_a133.o
 obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_timings/
 obj-$(CONFIG_MACH_SUN55I_A523)	+= dram_sun55i_a523.o dram_dw_helpers.o
-obj-$(CONFIG_DRAM_SUN60I_A733)	+= dram_sun60i_a733.o dram_sun60i_a733_fw.o dram_dw_helpers.o
-# the firmware paths may be relative to the source or the build directory
-AFLAGS_dram_sun60i_a733_fw.o += -I$(srctree) -I$(objtree)
+obj-$(CONFIG_DRAM_SUN60I_A733)	+= dram_sun60i_a733.o dram_dw_helpers.o
 obj-$(CONFIG_DRAM_SUN55I_A523)	+= dram_timings/
 endif
