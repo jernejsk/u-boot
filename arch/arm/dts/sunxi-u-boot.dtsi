@@ -31,14 +31,44 @@
 		filename = "u-boot-sunxi-with-spl.bin";
 		pad-byte = <0xff>;
 
+#ifdef CONFIG_MACH_SUN60I_A733
+		mkimage {
+			min-size = <0x8000>;
+			args = "-A", "arm", "-T", "sunxi_egon",
+			       "-a", "0x47060",
+			       "-n", CONFIG_DEFAULT_DEVICE_TREE;
+
+			u-boot-spl {
+			};
+
+			a733-phy-imem {
+				type = "blob-ext";
+				filename = "a733_phy_imem.bin";
+				align-end = <4>;
+			};
+
+			a733-msgblock-tail {
+				type = "blob-ext";
+				filename = "a733_msgblock_tail.bin";
+			};
+		};
+#else
 		blob {
 			/*
-			 * This value matches SYS_MMCSD_RAW_MODE_U_BOOT_SECTOR
-			 * and SYS_SPI_U_BOOT_OFFS if those are defined.
+			 * Where the next stage begins, which is where the SPL
+			 * is told to look for it.  Deriving it from the same
+			 * setting keeps the two from drifting apart when a
+			 * board needs more room for its SPL than the default.
 			 */
+#if defined(CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_USE_SECTOR) && \
+	CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_SECTOR > 0x40
+			min-size = <(CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_SECTOR * 512)>;
+#else
 			min-size = <0x8000>;
+#endif
 			filename = "spl/sunxi-spl.bin";
 		};
+#endif
 
 #ifdef CONFIG_SPL_LOAD_FIT
 		fit {
