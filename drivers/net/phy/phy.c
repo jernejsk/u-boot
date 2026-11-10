@@ -214,6 +214,9 @@ int genphy_config_aneg(struct phy_device *phydev)
 	return result;
 }
 
+/* Polls, 50 ms apart, a negotiated link has to stay up to be trusted */
+#define PHY_ANEG_STABLE_POLLS	3
+
 /**
  * genphy_update_link - update link status in @phydev
  * @phydev: target phy_device struct
@@ -241,13 +244,24 @@ int genphy_update_link(struct phy_device *phydev)
 
 	if ((phydev->autoneg == AUTONEG_ENABLE) &&
 	    !(mii_reg & BMSR_ANEGCOMPLETE)) {
+		const unsigned int up = BMSR_ANEGCOMPLETE | BMSR_LSTATUS;
+		u32 stable = 0;
 		u32 i = 0;
 		u32 aneg_timeout = env_get_ulong("phy_aneg_timeout", 10,
 						 CONFIG_PHY_ANEG_TIMEOUT);
 
 		printf("%s Waiting for PHY auto negotiation to complete",
 		       phydev->dev->name);
-		while (!(mii_reg & BMSR_ANEGCOMPLETE)) {
+		/*
+		 * Completion alone is not enough. A link partner may restart
+		 * the negotiation right after the first one finished, in which
+		 * case completion and link are reported only for a few
+		 * milliseconds and the link partner abilities read back as
+		 * zero afterwards. Nothing tracks the link once the MAC is
+		 * set up, so only accept a link which reports completion and
+		 * link up on consecutive polls.
+		 */
+		while (stable < PHY_ANEG_STABLE_POLLS) {
 			/*
 			 * Timeout reached ?
 			 */
@@ -267,6 +281,10 @@ int genphy_update_link(struct phy_device *phydev)
 				printf(".");
 
 			mii_reg = phy_read(phydev, MDIO_DEVAD_NONE, MII_BMSR);
+			if ((mii_reg & up) == up)
+				stable++;
+			else
+				stable = 0;
 			mdelay(50);	/* 50 ms */
 		}
 		printf(" done\n");
