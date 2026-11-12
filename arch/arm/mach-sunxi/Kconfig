@@ -59,8 +59,16 @@ config DRAM_SUN50I_A133
 
 config DRAM_SUN55I_A523
 	bool
+	select SUNXI_DRAM_EYE_SCAN
 	help
 	  Select this DRAM controller driver for A523/T527 SoCs.
+
+config SUNXI_DRAM_EYE_SCAN
+	bool
+	help
+	  Centre every data bit's delay in the middle of the region that
+	  passes a memory test.  Select it from a DRAM controller driver
+	  that implements the PHY hooks in dram_eye_scan.h.
 
 if DRAM_SUN50I_H616 || DRAM_SUN50I_A133 || DRAM_SUN55I_A523
 config DRAM_SUNXI_DX_ODT

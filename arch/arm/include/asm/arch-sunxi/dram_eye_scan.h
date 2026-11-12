@@ -50,4 +50,7 @@ u8 mctl_phy_strobe_delay_get(bool tx, unsigned int lane);
 void mctl_phy_strobe_delay_set(bool tx, unsigned int lane, u8 delay);
 void mctl_phy_bit_delay_commit(bool tx);
 
+/* Full memory test of both halves, for after the scan's delays are in. */
+bool mctl_phy_eye_verify(const struct eye_scan *scan);
+
 #endif
