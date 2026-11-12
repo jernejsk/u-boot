@@ -1293,23 +1293,14 @@ static bool mctl_eye_scan_wanted(const struct dram_config *config)
  * and test the result, as the vendor firmware does.  On failure the board's
  * own delays are back in charge after the next initialisation.
  */
-static bool mctl_eye_scan(struct dram_config *config, unsigned long size)
+static bool mctl_eye_scan(struct dram_config *config, const struct eye_scan *scan)
 {
-	/* The vendor's narrowest eye: 6.4 steps per GHz, scaled by TPR13. */
-	u32 scale = ((config->tpr13 & TPR13_EYE_MIN_SCALE) >> 8) + 1;
-	struct eye_scan scan = {
-		.lanes = config->bus_full_width ? 4 : 2,
-		.size = size,
-		.min_width = (u64)config->clk * 6400 * scale / 1000000,
-		.per_bit = config->tpr13 & TPR13_EYE_SCAN_BITS,
-	};
-
 	config->dx_scanned = false;
-	if (!mctl_phy_eye_scan(&scan, &config->dx))
+	if (!mctl_phy_eye_scan(scan, &config->dx))
 		return false;
 
 	config->dx_scanned = true;
-	if (mctl_core_init(&para, config) && mctl_phy_eye_verify(&scan))
+	if (mctl_core_init(&para, config) && mctl_phy_eye_verify(scan))
 		return true;
 
 	config->dx_scanned = false;
@@ -1319,7 +1310,11 @@ static bool mctl_eye_scan(struct dram_config *config, unsigned long size)
 unsigned long sunxi_dram_init(void)
 {
 	struct dram_config config;
-	unsigned long size;
+	struct eye_scan scan;
+	u32 scale;
+	unsigned long size = 0;
+	bool ok = false;
+	int i;
 
 	config.clk = 360;
 	config.tpr13 = 0;
@@ -1354,16 +1349,42 @@ unsigned long sunxi_dram_init(void)
 	config.tpr13 = CONFIG_DRAM_SUNXI_TPR13;
 	config.tpr14 = CONFIG_DRAM_SUNXI_TPR14;
 
-	mctl_core_init(&para, &config);
-
 	size = mctl_calc_size(&config);
+	scan.size = min_t(unsigned long, size, CONFIG_SUNXI_DRAM_MAX_SIZE);
+	scan.lanes = config.bus_full_width ? 4 : 2;
+	scan.per_bit = config.tpr13 & TPR13_EYE_SCAN_BITS;
+	/* The vendor's narrowest eye: 6.4 steps per GHz, scaled by TPR13. */
+	scale = ((config.tpr13 & TPR13_EYE_MIN_SCALE) >> 8) + 1;
+	scan.min_width = (u64)config.clk * 6400 * scale / 1000000;
 
-	if (mctl_eye_scan_wanted(&config) &&
-	    !mctl_eye_scan(&config, min_t(unsigned long, size,
-					  CONFIG_SUNXI_DRAM_MAX_SIZE))) {
-		debug("DRAM: eye scan failed, keeping the board's delays\n");
-		mctl_core_init(&para, &config);
+	/*
+	 * Like the vendor firmware, try the eye scan up to four times, each
+	 * from a fresh initialisation.  An initialisation that fails is tried
+	 * again too, rather than handing over memory that never trained.
+	 */
+	for (i = 0; i < 4; i++) {
+		config.dx_scanned = false;
+		ok = mctl_core_init(&para, &config);
+		if (!ok) {
+			debug("DRAM: initialisation failed, trying again\n");
+			continue;
+		}
+
+		if (!mctl_eye_scan_wanted(&config))
+			break;
+		if (mctl_eye_scan(&config, &scan))
+			break;
+		debug("DRAM: eye scan failed, trying again\n");
 	}
+
+	/* The scan never came good: back to the board's own delays. */
+	if (ok && mctl_eye_scan_wanted(&config) && !config.dx_scanned) {
+		debug("DRAM: keeping the board's delays\n");
+		ok = mctl_core_init(&para, &config) && mctl_phy_eye_verify(&scan);
+	}
+
+	if (!ok)
+		panic("DRAM initialisation failed\n");
 
 	sunxi_nsi_init();
 	init_something();
