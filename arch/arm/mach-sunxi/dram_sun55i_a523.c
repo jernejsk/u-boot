@@ -1227,6 +1227,7 @@ static const struct dram_para para = {
 	.tpr1 = CONFIG_DRAM_SUNXI_TPR1,
 	.tpr6 = CONFIG_DRAM_SUNXI_TPR6,
 	.tpr10 = CONFIG_DRAM_SUNXI_TPR10,
+	.tpr13 = CONFIG_DRAM_SUNXI_TPR13,
 };
 
 static void sunxi_nsi_init(void)
@@ -1285,10 +1286,41 @@ static void init_something(void)
 	writel(7, 0x07102008);
 }
 
+/* Both directions must be applied again after the scan. */
+static bool mctl_eye_scan_wanted(void)
+{
+	return (para.tpr10 & TPR10_DX_BIT_DELAY0) &&
+	       (para.tpr10 & TPR10_DX_BIT_DELAY1) &&
+	       !(para.tpr1 & TPR1_NO_EYE_SCAN) &&
+	       (para.tpr13 & TPR13_EYE_SCAN);
+}
+
+/*
+ * Centre the data delays, then bring the controller up again around them
+ * and test the result, as the vendor firmware does.  On failure the board's
+ * own delays are back in charge after the next initialisation.
+ */
+static bool mctl_eye_scan(struct dram_config *config, const struct eye_scan *scan)
+{
+	config->dx_scanned = false;
+	if (!mctl_phy_eye_scan(scan, &config->dx))
+		return false;
+
+	config->dx_scanned = true;
+	if (mctl_core_init(&para, config) && mctl_phy_eye_verify(scan))
+		return true;
+
+	config->dx_scanned = false;
+	return false;
+}
+
 unsigned long sunxi_dram_init(void)
 {
+	const bool scan_enabled = mctl_eye_scan_wanted();
 	struct dram_config config;
+	struct eye_scan scan;
 	unsigned long size;
+	bool ok;
 
 	config.clk = 360;
 	config.dx_scanned = false;
@@ -1321,9 +1353,30 @@ unsigned long sunxi_dram_init(void)
 	config.tpr12 = CONFIG_DRAM_SUNXI_TPR12;
 	config.tpr14 = CONFIG_DRAM_SUNXI_TPR14;
 
-	mctl_core_init(&para, &config);
-
 	size = mctl_calc_size(&config);
+	if (scan_enabled) {
+		unsigned int lane;
+		u32 scale;
+
+		scan.size = min_t(unsigned long, size, CONFIG_SUNXI_DRAM_MAX_SIZE);
+		scan.lanes = config.bus_full_width ? 4 : 2;
+		scan.per_bit = para.tpr13 & TPR13_EYE_SCAN_BITS;
+		for (lane = 0; lane < scan.lanes; lane++)
+			scan.tx_delay[lane] = config.tpr11 >> (lane * 8);
+
+		/* The vendor's narrowest eye is 6.4 steps per GHz, scaled by TPR13. */
+		scale = ((para.tpr13 & TPR13_EYE_MIN_SCALE) >> 8) + 1;
+		scan.min_width = (u64)config.clk * 6400 * scale / 1000000;
+	}
+
+	ok = mctl_core_init(&para, &config);
+	if (ok && scan_enabled && !mctl_eye_scan(&config, &scan)) {
+		debug("DRAM: keeping the board's delays\n");
+		ok = mctl_core_init(&para, &config) && mctl_phy_eye_verify(&scan);
+	}
+
+	if (!ok)
+		panic("DRAM initialisation failed\n");
 
 	sunxi_nsi_init();
 	init_something();

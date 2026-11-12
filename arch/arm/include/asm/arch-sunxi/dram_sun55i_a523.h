@@ -118,6 +118,12 @@ check_member(sunxi_mctl_ctl_reg, unk_0x4240, 0x4240);
 #define TPR10_READ_TRAINING	BIT(22)
 #define TPR10_WRITE_TRAINING	BIT(23)
 
+/* The same checks the vendor firmware makes before its own eye scan. */
+#define TPR1_NO_EYE_SCAN	BIT(31)
+#define TPR13_EYE_MIN_SCALE	GENMASK(9, 8)
+#define TPR13_EYE_SCAN_BITS	BIT(10)
+#define TPR13_EYE_SCAN		BIT(11)
+
 struct dram_para {
 	enum sunxi_dram_type type;
 	u32 dx_odt;
@@ -127,6 +133,7 @@ struct dram_para {
 	u32 tpr1;
 	u32 tpr6;
 	u32 tpr10;
+	u32 tpr13;
 };
 
 struct dram_config {

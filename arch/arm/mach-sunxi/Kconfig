@@ -186,10 +186,14 @@ config DRAM_SUNXI_TPR12
 
 config DRAM_SUNXI_TPR13
 	hex "DRAM TPR13 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN55I_A523
 	default 0x0
 	help
-	  TPR13 value from vendor DRAM settings.
+	  TPR13 value from vendor DRAM settings.  On the A523, bit 11 asks
+	  for the data eye scan, which TPR1 bit 31 vetoes, bit 10 centres
+	  every data bit on its own instead of each byte lane as a whole,
+	  and bits 9:8 scale the narrowest eye the scan accepts. Both
+	  TPR10 bits 17 and 18 must be set to apply the scan results.
 
 config DRAM_SUNXI_TPR14
 	hex "DRAM TPR14 parameter"
