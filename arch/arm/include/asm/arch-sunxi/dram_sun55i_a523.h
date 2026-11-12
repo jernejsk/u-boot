@@ -8,6 +8,7 @@
 #ifndef _SUNXI_DRAM_SUN55I_A523_H
 #define _SUNXI_DRAM_SUN55I_A523_H
 
+#include <asm/arch/dram_eye_scan.h>
 #include <linux/bitops.h>
 
 enum sunxi_dram_type {
@@ -138,6 +139,9 @@ struct dram_config {
 	u32 tpr11;
 	u32 tpr12;
 	u32 tpr14;
+	/* Per-bit delays from the eye scan, used instead of TPR11/TPR12. */
+	bool dx_scanned;
+	struct eye_delays dx;
 };
 
 static inline int ns_to_t(int nanoseconds, u32 clk)

@@ -516,7 +516,6 @@ static bool mctl_phy_write_training(const struct dram_config *config)
 }
 
 #define A523_DX_COPIES		4
-#define A523_DX_BITS		8
 
 /*
  * The PHY keeps four copies of every byte lane's delays.  Each copy packs
@@ -550,17 +549,22 @@ static const struct a523_dx_copy a523_tx_copy[A523_DX_COPIES] = {
 #define DX_SLOT_SHIFT(slot)	(24 - ((slot) % 4) * 8)
 #define DX_STROBE_OFF		0x8
 
-static u8 mctl_phy_bit_delay_max(bool tx)
+u8 mctl_phy_bit_delay_max(bool tx)
 {
 	return tx ? 0xff : 0x7f;
 }
 
-static void mctl_phy_bit_delay_begin(bool tx)
+u8 mctl_phy_strobe_delay_max(bool tx)
+{
+	return tx ? 0xff : 0x7f;
+}
+
+void mctl_phy_bit_delay_begin(bool tx)
 {
 	setbits_le32(SUNXI_DRAM_PHY0_BASE + 0x84, BIT(18));
 }
 
-static void mctl_phy_dm_delay_set(bool tx, unsigned int lane, u8 delay)
+void mctl_phy_dm_delay_set(bool tx, unsigned int lane, u8 delay)
 {
 	const struct a523_dx_copy *copy = tx ? a523_tx_copy : a523_rx_copy;
 	int i;
@@ -577,8 +581,8 @@ static void mctl_phy_dm_delay_set(bool tx, unsigned int lane, u8 delay)
 	}
 }
 
-static void mctl_phy_bit_delay_set(bool tx, unsigned int lane, unsigned int bit,
-				   u8 delay)
+void mctl_phy_bit_delay_set(bool tx, unsigned int lane, unsigned int bit,
+			    u8 delay)
 {
 	const struct a523_dx_copy *copy = tx ? a523_tx_copy : a523_rx_copy;
 	unsigned int shift = DX_SLOT_SHIFT(bit);
@@ -591,7 +595,7 @@ static void mctl_phy_bit_delay_set(bool tx, unsigned int lane, unsigned int bit,
 }
 
 /* Each direction has its own load pulse; the wrong one updates nothing. */
-static void mctl_phy_bit_delay_commit(bool tx)
+void mctl_phy_bit_delay_commit(bool tx)
 {
 	uintptr_t reg = SUNXI_DRAM_PHY0_BASE + (tx ? 0x44 : 0x94);
 	u32 mask = tx ? BIT(28) : BIT(2);
@@ -601,7 +605,15 @@ static void mctl_phy_bit_delay_commit(bool tx)
 	clrbits_le32(SUNXI_DRAM_PHY0_BASE + 0x84, BIT(18));
 }
 
-static void mctl_phy_strobe_delay_set(bool tx, unsigned int lane, u8 delay)
+u8 mctl_phy_strobe_delay_get(bool tx, unsigned int lane)
+{
+	const struct a523_dx_copy *copy = tx ? a523_tx_copy : a523_rx_copy;
+	u32 val = readl(PHY_DX_BASE(lane) + copy[0].packed + DX_STROBE_OFF);
+
+	return (val >> DX_SLOT_SHIFT(8)) & mctl_phy_strobe_delay_max(tx);
+}
+
+void mctl_phy_strobe_delay_set(bool tx, unsigned int lane, u8 delay)
 {
 	const struct a523_dx_copy *copy = tx ? a523_tx_copy : a523_rx_copy;
 	u32 val = ((u32)delay << DX_SLOT_SHIFT(8)) |
@@ -614,10 +626,15 @@ static void mctl_phy_strobe_delay_set(bool tx, unsigned int lane, u8 delay)
 
 /*
  * TPR11/TPR12 hold one delay per byte lane for all its bits and its data
- * mask.  The strobes come from the board as well.
+ * mask; once the eye scan has run, every bit has its own.  The strobes come
+ * from the board either way.
  */
-static void mctl_phy_dx_delays_apply(bool tx, u32 delays, u32 strobes)
+static void mctl_phy_dx_delays_apply(const struct dram_config *config,
+				     bool tx, u32 delays, u32 strobes)
 {
+	const u8 (*scanned)[EYE_BITS_PER_LANE + 1] =
+		tx ? config->dx.tx : config->dx.rx;
+	unsigned int lanes = config->bus_full_width ? 4 : 2;
 	u8 max = mctl_phy_bit_delay_max(tx);
 	unsigned int lane, bit;
 
@@ -630,10 +647,13 @@ static void mctl_phy_dx_delays_apply(bool tx, u32 delays, u32 strobes)
 
 	for (lane = 0; lane < 4; lane++) {
 		u8 delay = (delays >> (lane * 8)) & max;
+		const u8 *own = config->dx_scanned && lane < lanes ?
+				scanned[lane] : NULL;
 
-		for (bit = 0; bit < A523_DX_BITS; bit++)
-			mctl_phy_bit_delay_set(tx, lane, bit, delay);
-		mctl_phy_dm_delay_set(tx, lane, delay);
+		for (bit = 0; bit < EYE_BITS_PER_LANE; bit++)
+			mctl_phy_bit_delay_set(tx, lane, bit,
+					       own ? own[bit] : delay);
+		mctl_phy_dm_delay_set(tx, lane, own ? own[EYE_DM] : delay);
 		mctl_phy_strobe_delay_set(tx, lane, strobes >> (lane * 8));
 	}
 
@@ -644,10 +664,12 @@ static void mctl_phy_bit_delay_compensation(const struct dram_para *para,
 					    const struct dram_config *config)
 {
 	if (para->tpr10 & TPR10_DX_BIT_DELAY1)
-		mctl_phy_dx_delays_apply(true, config->tpr11, config->odt_en);
+		mctl_phy_dx_delays_apply(config, true, config->tpr11,
+					 config->odt_en);
 
 	if (para->tpr10 & TPR10_DX_BIT_DELAY0)
-		mctl_phy_dx_delays_apply(false, config->tpr12, config->tpr14);
+		mctl_phy_dx_delays_apply(config, false, config->tpr12,
+					 config->tpr14);
 }
 
 static void mctl_phy_ca_bit_delay_compensation(const struct dram_para *para,
@@ -1269,6 +1291,7 @@ unsigned long sunxi_dram_init(void)
 	unsigned long size;
 
 	config.clk = 360;
+	config.dx_scanned = false;
 	switch (para.type) {
 	case SUNXI_DRAM_TYPE_DDR3:
 		config.odt_en = 0x90909090;
