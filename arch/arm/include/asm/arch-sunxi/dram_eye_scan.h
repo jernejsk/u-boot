@@ -31,6 +31,8 @@ struct eye_scan {
 	unsigned int min_width;
 	/* Centre every bit on its own, instead of each lane as a whole. */
 	bool per_bit;
+	/* Board TX delay for each lane, shared by its DQ and DM signals. */
+	u8 tx_delay[EYE_LANES];
 };
 
 /*
@@ -49,6 +51,14 @@ void mctl_phy_dm_delay_set(bool tx, unsigned int lane, u8 delay);
 u8 mctl_phy_strobe_delay_get(bool tx, unsigned int lane);
 void mctl_phy_strobe_delay_set(bool tx, unsigned int lane, u8 delay);
 void mctl_phy_bit_delay_commit(bool tx);
+
+/*
+ * Find the delays that centre every data bit in the region passing a memory
+ * test, leave them in the PHY and copy them to @out.  A preliminary TX
+ * sweep can recover writes before RX is centred.  Returns false when a
+ * required eye is narrower than scan->min_width or no delay works at all.
+ */
+bool mctl_phy_eye_scan(const struct eye_scan *scan, struct eye_delays *out);
 
 /* Full memory test of both halves, for after the scan's delays are in. */
 bool mctl_phy_eye_verify(const struct eye_scan *scan);
