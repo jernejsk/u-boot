@@ -516,7 +516,6 @@ static bool mctl_phy_write_training(const struct dram_config *config)
 }
 
 #define A523_DX_COPIES		4
-#define A523_DX_BITS		8
 
 /*
  * The PHY keeps four copies of every byte lane's delays.  Each copy packs
@@ -550,17 +549,22 @@ static const struct a523_dx_copy a523_tx_copy[A523_DX_COPIES] = {
 #define DX_SLOT_SHIFT(slot)	(24 - ((slot) % 4) * 8)
 #define DX_STROBE_OFF		0x8
 
-static u8 mctl_phy_bit_delay_max(bool tx)
+u8 mctl_phy_bit_delay_max(bool tx)
 {
 	return tx ? 0xff : 0x7f;
 }
 
-static void mctl_phy_bit_delay_begin(bool tx)
+u8 mctl_phy_strobe_delay_max(bool tx)
+{
+	return tx ? 0xff : 0x7f;
+}
+
+void mctl_phy_bit_delay_begin(bool tx)
 {
 	setbits_le32(SUNXI_DRAM_PHY0_BASE + 0x84, BIT(18));
 }
 
-static void mctl_phy_dm_delay_set(bool tx, unsigned int lane, u8 delay)
+void mctl_phy_dm_delay_set(bool tx, unsigned int lane, u8 delay)
 {
 	const struct a523_dx_copy *copy = tx ? a523_tx_copy : a523_rx_copy;
 	int i;
@@ -571,8 +575,8 @@ static void mctl_phy_dm_delay_set(bool tx, unsigned int lane, u8 delay)
 				(u32)delay << copy[i].dm_shift);
 }
 
-static void mctl_phy_bit_delay_set(bool tx, unsigned int lane, unsigned int bit,
-				   u8 delay)
+void mctl_phy_bit_delay_set(bool tx, unsigned int lane, unsigned int bit,
+			    u8 delay)
 {
 	const struct a523_dx_copy *copy = tx ? a523_tx_copy : a523_rx_copy;
 	unsigned int shift = DX_SLOT_SHIFT(bit);
@@ -585,7 +589,7 @@ static void mctl_phy_bit_delay_set(bool tx, unsigned int lane, unsigned int bit,
 }
 
 /* Each direction has its own load pulse; the wrong one updates nothing. */
-static void mctl_phy_bit_delay_commit(bool tx)
+void mctl_phy_bit_delay_commit(bool tx)
 {
 	uintptr_t reg = SUNXI_DRAM_PHY0_BASE + (tx ? 0x44 : 0x94);
 	u32 mask = tx ? BIT(28) : BIT(2);
@@ -595,7 +599,15 @@ static void mctl_phy_bit_delay_commit(bool tx)
 	clrbits_le32(SUNXI_DRAM_PHY0_BASE + 0x84, BIT(18));
 }
 
-static void mctl_phy_strobe_delay_set(bool tx, unsigned int lane, u8 delay)
+u8 mctl_phy_strobe_delay_get(bool tx, unsigned int lane)
+{
+	const struct a523_dx_copy *copy = tx ? a523_tx_copy : a523_rx_copy;
+	u32 val = readl(PHY_DX_BASE(lane) + copy[0].packed + DX_STROBE_OFF);
+
+	return (val >> DX_SLOT_SHIFT(8)) & mctl_phy_strobe_delay_max(tx);
+}
+
+void mctl_phy_strobe_delay_set(bool tx, unsigned int lane, u8 delay)
 {
 	const struct a523_dx_copy *copy = tx ? a523_tx_copy : a523_rx_copy;
 	u32 val = ((u32)delay << DX_SLOT_SHIFT(8)) |
@@ -608,10 +620,15 @@ static void mctl_phy_strobe_delay_set(bool tx, unsigned int lane, u8 delay)
 
 /*
  * TPR11/TPR12 hold one delay per byte lane for all its bits and its data
- * mask.  The strobes come from the board as well.
+ * mask; once the eye scan has run, every bit has its own.  The strobes come
+ * from the board either way.
  */
-static void mctl_phy_dx_delays_apply(bool tx, u32 delays, u32 strobes)
+static void mctl_phy_dx_delays_apply(const struct dram_config *config,
+				     bool tx, u32 delays, u32 strobes)
 {
+	const u8 (*scanned)[EYE_BITS_PER_LANE + 1] =
+		tx ? config->dx.tx : config->dx.rx;
+	unsigned int lanes = config->bus_full_width ? 4 : 2;
 	u8 max = mctl_phy_bit_delay_max(tx);
 	unsigned int lane, bit;
 
@@ -619,10 +636,13 @@ static void mctl_phy_dx_delays_apply(bool tx, u32 delays, u32 strobes)
 
 	for (lane = 0; lane < 4; lane++) {
 		u8 delay = (delays >> (lane * 8)) & max;
+		const u8 *own = config->dx_scanned && lane < lanes ?
+				scanned[lane] : NULL;
 
-		for (bit = 0; bit < A523_DX_BITS; bit++)
-			mctl_phy_bit_delay_set(tx, lane, bit, delay);
-		mctl_phy_dm_delay_set(tx, lane, delay);
+		for (bit = 0; bit < EYE_BITS_PER_LANE; bit++)
+			mctl_phy_bit_delay_set(tx, lane, bit,
+					       own ? own[bit] : delay);
+		mctl_phy_dm_delay_set(tx, lane, own ? own[EYE_DM] : delay);
 		mctl_phy_strobe_delay_set(tx, lane, strobes >> (lane * 8));
 	}
 
@@ -636,11 +656,13 @@ static void mctl_phy_bit_delay_compensation(const struct dram_para *para,
 		clrbits_le32(SUNXI_DRAM_PHY0_BASE + 0xa0, 3);
 		setbits_le32(SUNXI_DRAM_PHY0_BASE + 4, 0x80);
 		clrbits_le32(SUNXI_DRAM_PHY0_BASE + 0x44, BIT(28));
-		mctl_phy_dx_delays_apply(true, config->tpr11, config->odt_en);
+		mctl_phy_dx_delays_apply(config, true, config->tpr11,
+					 config->odt_en);
 	}
 
 	if (para->tpr10 & TPR10_DX_BIT_DELAY0)
-		mctl_phy_dx_delays_apply(false, config->tpr12, config->tpr14);
+		mctl_phy_dx_delays_apply(config, false, config->tpr12,
+					 config->tpr14);
 }
 
 static void mctl_phy_ca_bit_delay_compensation(const struct dram_para *para,
@@ -1257,12 +1279,49 @@ static void init_something(void)
 	writel(7, 0x07102008);
 }
 
+/* What the vendor firmware asks before it scans the data eyes. */
+static bool mctl_eye_scan_wanted(const struct dram_config *config)
+{
+	return !(para.tpr1 & TPR1_NO_EYE_SCAN) &&
+	       (config->tpr13 & TPR13_EYE_SCAN);
+}
+
+/*
+ * Centre the data delays, then bring the controller up again around them
+ * and test the result, as the vendor firmware does.  On failure the board's
+ * own delays are back in charge after the next initialisation.
+ */
+static bool mctl_eye_scan(struct dram_config *config, unsigned long size)
+{
+	/* The vendor's narrowest eye: 6.4 steps per GHz, scaled by TPR13. */
+	u32 scale = ((config->tpr13 & TPR13_EYE_MIN_SCALE) >> 8) + 1;
+	struct eye_scan scan = {
+		.lanes = config->bus_full_width ? 4 : 2,
+		.size = size,
+		.min_width = (u64)config->clk * 6400 * scale / 1000000,
+		.per_bit = config->tpr13 & TPR13_EYE_SCAN_BITS,
+	};
+
+	config->dx_scanned = false;
+	if (!mctl_phy_eye_scan(&scan, &config->dx))
+		return false;
+
+	config->dx_scanned = true;
+	if (mctl_core_init(&para, config) && mctl_phy_eye_verify(&scan))
+		return true;
+
+	config->dx_scanned = false;
+	return false;
+}
+
 unsigned long sunxi_dram_init(void)
 {
 	struct dram_config config;
 	unsigned long size;
 
 	config.clk = 360;
+	config.tpr13 = 0;
+	config.dx_scanned = false;
 	switch (para.type) {
 	case SUNXI_DRAM_TYPE_DDR3:
 		config.odt_en = 0x90909090;
@@ -1290,11 +1349,19 @@ unsigned long sunxi_dram_init(void)
 	config.odt_en = CONFIG_DRAM_SUNXI_ODT_EN;
 	config.tpr11 = CONFIG_DRAM_SUNXI_TPR11;
 	config.tpr12 = CONFIG_DRAM_SUNXI_TPR12;
+	config.tpr13 = CONFIG_DRAM_SUNXI_TPR13;
 	config.tpr14 = CONFIG_DRAM_SUNXI_TPR14;
 
 	mctl_core_init(&para, &config);
 
 	size = mctl_calc_size(&config);
+
+	if (mctl_eye_scan_wanted(&config) &&
+	    !mctl_eye_scan(&config, min_t(unsigned long, size,
+					  CONFIG_SUNXI_DRAM_MAX_SIZE))) {
+		debug("DRAM: eye scan failed, keeping the board's delays\n");
+		mctl_core_init(&para, &config);
+	}
 
 	sunxi_nsi_init();
 	init_something();

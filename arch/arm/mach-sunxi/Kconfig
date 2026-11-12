@@ -59,8 +59,16 @@ config DRAM_SUN50I_A133
 
 config DRAM_SUN55I_A523
 	bool
+	select SUNXI_DRAM_EYE_SCAN
 	help
 	  Select this DRAM controller driver for A523/T527 SoCs.
+
+config SUNXI_DRAM_EYE_SCAN
+	bool
+	help
+	  Centre every data bit's delay in the middle of the region that
+	  passes a memory test.  Select it from a DRAM controller driver
+	  that implements the PHY hooks in dram_eye_scan.h.
 
 if DRAM_SUN50I_H616 || DRAM_SUN50I_A133 || DRAM_SUN55I_A523
 config DRAM_SUNXI_DX_ODT
@@ -178,10 +186,13 @@ config DRAM_SUNXI_TPR12
 
 config DRAM_SUNXI_TPR13
 	hex "DRAM TPR13 parameter"
-	depends on DRAM_SUN50I_A133
+	depends on DRAM_SUN50I_A133 || DRAM_SUN55I_A523
 	default 0x0
 	help
-	  TPR13 value from vendor DRAM settings.
+	  TPR13 value from vendor DRAM settings.  On the A523, bit 11 asks
+	  for the data eye scan, which TPR1 bit 31 vetoes, bit 10 centres
+	  every data bit on its own instead of each byte lane as a whole,
+	  and bits 9:8 scale the narrowest eye the scan accepts.
 
 config DRAM_SUNXI_TPR14
 	hex "DRAM TPR14 parameter"
